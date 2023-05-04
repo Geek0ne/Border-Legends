@@ -68,7 +68,7 @@ export class InputManager {
             mouseButton: this.mouseButton,
             mousePressed: this.mousePressed,
             attack: this.mousePressedThisFrame || this.keys.has('KeyZ') || this.keys.has('KeyX'),
-            interact: this.pressedThisFrame.has('KeyE') || this.mousePressedThisFrame,
+            interact: this.pressedThisFrame.has('KeyE'),
             inventory: this.pressedThisFrame.has('KeyI'),
             map: this.pressedThisFrame.has('KeyM'),
             menu: this.pressedThisFrame.has('KeyP') || this.pressedThisFrame.has('Escape'),

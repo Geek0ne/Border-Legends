@@ -81,14 +81,40 @@ function onGameStart(character: CharacterDef): void {
   if (canvas) {
     canvas.focus();
     console.log('[GameStart] 画布已获取焦点');
-    
-    // 尝试进入 pointer lock（让鼠标移动能驱动视角控制）
-    canvas.requestPointerLock?.();
-    console.log('[GameStart] 已请求 pointer lock');
+
+    // 尝试进入 pointer lock（部分浏览器会拒绝无用户手势的请求，忽略即可）
+    try {
+      const lockResult = canvas.requestPointerLock?.() as unknown;
+      if (lockResult && typeof (lockResult as Promise<void>).catch === 'function') {
+        (lockResult as Promise<void>).catch(() => undefined);
+      }
+    } catch {
+      // pointer lock 不可用时退回双击锁定
+    }
   }
 
-  // 更新 HUD
-  updateHUD(playerState);
+  // 同步角色属性到玩法 HUD（有存档时保留已保存的等级/经验/金币）
+  const orch = engine.getOrchestrator();
+  const hud = orch?.getHUD();
+  if (hud) {
+    const saved = hud.getState();
+    const hasSave = orch?.hasSaveData() ?? false;
+    hud.updateState({
+      maxHp: playerState.stats.maxHp,
+      hp: hasSave ? Math.min(saved.hp, playerState.stats.maxHp) : playerState.stats.maxHp,
+      maxMp: playerState.stats.maxMp,
+      mp: hasSave ? Math.min(saved.mp, playerState.stats.maxMp) : playerState.stats.maxMp,
+      level: hasSave ? saved.level : playerState.level,
+      xp: hasSave ? saved.xp : 0,
+      xpToNext: hasSave ? saved.xpToNext : 100,
+      gold: hasSave ? saved.gold : 0,
+    });
+  } else {
+    updateHUD(playerState);
+  }
+
+  // 激活玩法层（敌人 / BOSS / 任务链 / 存档 / 技能）
+  engine.startGameplay();
 
   console.log('[GameStart] 开始冒险! 角色:', character.name);
   console.log('[GameStart] HP:', playerState.hp, '| MP:', playerState.mp);

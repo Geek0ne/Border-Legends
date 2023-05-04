@@ -15,6 +15,7 @@ import { InputHandler } from './InputHandler';
 import { Scene } from '../game/scenes/Scene';
 import { DefaultScene } from '../game/scenes/DefaultScene';
 import { PlayerController, PlayerEvent, PlayerAttackEvent } from '../game/character/PlayerController';
+import { GameOrchestrator } from '../GameOrchestrator';
 import { CharacterDef } from '../types';
 
 // 攻击判定配置
@@ -33,6 +34,12 @@ export class GameEngine {
   private player: THREE.Object3D;
   private playerController: PlayerController | null = null;
   private isRunning: boolean = false;
+
+  // ===== 玩法层（敌人/任务/战斗反馈/存档/技能） =====
+  private orchestrator: GameOrchestrator | null = null;
+  private gameplayStarted: boolean = false;
+  private fxCanvas: HTMLCanvasElement | null = null;
+  private debugEl: HTMLElement | null = null;
 
   // ===== v1.2: 攻击事件系统 =====
   private attackCooldownTimer: number = 0;
@@ -80,14 +87,18 @@ export class GameEngine {
     // 加载场景
     await this.currentScene.load();
 
-    // 获取角色并创建控制器
+    // 获取角色并复用场景创建的角色控制器（带地面碰撞检测）
     const character = (this.currentScene as any)?.getCharacter?.() as any;
     if (character) {
-      this.playerController = new PlayerController(character);
+      const sceneController = (this.currentScene as any)?.getPlayerController?.() as PlayerController | null;
+      this.playerController = sceneController ?? new PlayerController(character);
 
       // ===== v1.2: 订阅玩家攻击事件 =====
       this.playerController.addEventListener(this.onPlayerEvent);
     }
+
+    // 玩法层：敌人 / BOSS / 任务 / 战斗反馈 / 拾取 / 存档 / 技能
+    this.setupGameplay();
 
     // 开始渲染循环
     this.isRunning = true;
@@ -95,6 +106,71 @@ export class GameEngine {
 
     console.log('[GameEngine] 场景加载完成');
     console.log('[GameEngine] 双击画布锁定鼠标 | 开始游戏');
+  }
+
+  /**
+   * 初始化玩法层（GameOrchestrator），并把角色真实位置注入战斗/任务系统
+   */
+  private setupGameplay(): void {
+    const fxCanvas = document.getElementById('fx-canvas') as HTMLCanvasElement | null;
+    if (!fxCanvas) {
+      console.warn('[GameEngine] 未找到 #fx-canvas，玩法叠加层不可用');
+      return;
+    }
+    fxCanvas.width = window.innerWidth;
+    fxCanvas.height = window.innerHeight;
+
+    this.fxCanvas = fxCanvas;
+    this.orchestrator = new GameOrchestrator(
+      this.renderer.getRenderer(),
+      this.renderer.getScene(),
+      this.renderer.getCamera(),
+      fxCanvas,
+      (x, z) => (this.currentScene as any)?.getHeightAt?.(x, z) ?? 0,
+    );
+    this.orchestrator.setPlayerPositionProvider(() => ({
+      x: this.player.position.x,
+      z: this.player.position.z,
+    }));
+
+    window.addEventListener('resize', this.onOverlayResize);
+
+    // 调试模式（?debug=1）：左下角显示角色坐标/落地状态，便于自动化验证
+    if (new URLSearchParams(window.location.search).has('debug')) {
+      const el = document.createElement('div');
+      el.id = 'debug-state';
+      el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:50;'
+        + 'color:#7CFC00;font:12px/1.5 monospace;background:rgba(0,0,0,0.65);padding:4px 8px;border-radius:4px;';
+      document.body.appendChild(el);
+      this.debugEl = el;
+    }
+  }
+
+  private updateDebugState(): void {
+    if (!this.debugEl) return;
+    const p = this.player.position;
+    const grounded = this.playerController?.getIsGrounded() ?? false;
+    const state = this.playerController?.getCharacter().getState() ?? '-';
+    const input = this.inputHandler.getState();
+    const keys = (['forward', 'backward', 'left', 'right'] as const)
+      .filter((k) => input[k]).join(',') || '-';
+    this.debugEl.textContent =
+      `pos ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} | grounded ${grounded} | ${state} | input ${keys}`;
+  }
+
+  private onOverlayResize = (): void => {
+    if (!this.fxCanvas || !this.orchestrator) return;
+    this.fxCanvas.width = window.innerWidth;
+    this.fxCanvas.height = window.innerHeight;
+    this.orchestrator.resizeOverlay(window.innerWidth, window.innerHeight);
+  };
+
+  /** 由角色选择界面「开始冒险」触发，激活玩法层 */
+  public startGameplay(): void {
+    if (!this.orchestrator || this.gameplayStarted) return;
+    this.gameplayStarted = true;
+    this.orchestrator.start();
+    console.log('[GameEngine] 玩法层已激活（任务/敌人/BOSS）');
   }
 
   /**
@@ -108,9 +184,9 @@ export class GameEngine {
     if (this.playerController) {
       this.playerController.setInput(this.inputHandler.getState());
       
-      // 计算相机方向向量
+      // 计算相机方向向量（相机位于玩家后方的 +Z 侧，因此视线前方取反）
       const angles = this.cameraController.getSmoothedAngles();
-      const cameraForward = new THREE.Vector3(Math.sin(angles.yaw), 0, Math.cos(angles.yaw)).normalize();
+      const cameraForward = new THREE.Vector3(-Math.sin(angles.yaw), 0, -Math.cos(angles.yaw)).normalize();
       const cameraRight = new THREE.Vector3(0, 0, 0);
       cameraRight.crossVectors(cameraForward, new THREE.Vector3(0, 1, 0)).normalize();
       
@@ -134,6 +210,15 @@ export class GameEngine {
     if (this.currentScene) {
       this.currentScene.update(delta);
     }
+
+    // 6. 玩法层（敌人 AI / 任务进度 / 战斗反馈 / 2D 叠加层）
+    if (this.orchestrator && this.gameplayStarted) {
+      this.orchestrator.update(Math.min(delta, 0.1));
+      this.orchestrator.renderOverlay();
+    }
+
+    // 7. 调试信息
+    this.updateDebugState();
   }
 
   /** ===== v1.2: 玩家事件处理 ===== */
@@ -162,7 +247,9 @@ export class GameEngine {
     this.attackCooldownTimer = ATTACK_CONFIG.cooldown;
 
     const playerPos = this.player.position;
-    const playerYaw = this.player.rotation.y;
+    // 使用角色朝向（root.rotation.y 由控制器平滑转向），而不是始终为 0 的占位对象
+    const character = (this.currentScene as any)?.getCharacter?.();
+    const playerYaw: number = character?.getRoot?.().rotation.y ?? 0;
     const forward = new THREE.Vector3(
       Math.sin(playerYaw), 0, Math.cos(playerYaw)
     ).normalize();
@@ -272,13 +359,14 @@ export class GameEngine {
   getCurrentScene(): Scene | null { return this.currentScene; }
   getPlayer(): THREE.Object3D { return this.player; }
   getPlayerController(): PlayerController | null { return this.playerController; }
+  getOrchestrator(): GameOrchestrator | null { return this.orchestrator; }
 
   /**
    * 获取相机前方方向（用于角色移动）
    */
   getCameraForward(): THREE.Vector3 {
     const angles = this.cameraController.getSmoothedAngles();
-    return new THREE.Vector3(Math.sin(angles.yaw), 0, Math.cos(angles.yaw)).normalize();
+    return new THREE.Vector3(-Math.sin(angles.yaw), 0, -Math.cos(angles.yaw)).normalize();
   }
 
   /**
@@ -286,7 +374,7 @@ export class GameEngine {
    */
   getCameraRight(): THREE.Vector3 {
     const angles = this.cameraController.getSmoothedAngles();
-    const forward = new THREE.Vector3(Math.sin(angles.yaw), 0, Math.cos(angles.yaw));
+    const forward = new THREE.Vector3(-Math.sin(angles.yaw), 0, -Math.cos(angles.yaw));
     const right = new THREE.Vector3();
     right.crossVectors(forward, new THREE.Vector3(0, 1, 0)).normalize();
     return right;

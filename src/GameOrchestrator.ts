@@ -18,6 +18,7 @@ import {
   WorldSaveData, GameSettingsSaveData,
 } from './game/save/SaveSystem';
 import { QuestManager } from './game/quest/QuestManager';
+import { MOUNTAIN_QUEST_CHAIN_IDS } from './data/quests/QuestDefs';
 import { PickupSystem } from './game/pickup/PickupSystem';
 import { SceneManager } from './game/scenes/SceneManager';
 import { InventorySystem } from './systems/InventorySystem';
@@ -57,16 +58,34 @@ export class GameOrchestrator {
   private minimap: MinimapRenderer | null = null;
   private canvas2D: HTMLCanvasElement;
 
-  // 状态
+  // 运行时状态
   private isRunning: boolean = false;
   private isPaused: boolean = false;
   private currentScene: THREE.Scene | null = null;
+  /** 玩家位置提供者（由引擎注入，默认退回相机位置） */
+  private playerPositionProvider: (() => { x: number; z: number }) | null = null;
+  /** 已上报过的地点，避免每帧重复上报 */
+  private visitedLocations: Set<string> = new Set();
+  /** 任务面板最近一次渲染的版本号（0 = 未渲染） */
+  private lastQuestRevision: number = -1;
+  /** BOSS 是否已被击败（关卡通关） */
+  private bossDefeated: boolean = false;
+  /** BOSS 是否已刷新（任务链推进到讨伐阶段时刷新） */
+  private bossSpawned: boolean = false;
+  /** 是否读到过存档 */
+  private loadedSave: boolean = false;
+
+  /** 山地关卡地标（到达后推进 TRAVEL 类任务） */
+  private readonly travelLandmarks: Array<{ id: string; x: number; z: number; radius: number }> = [
+    { id: 'mountain_camp', x: 0, z: 0, radius: 14 },
+  ];
 
   constructor(
     renderer: THREE.WebGLRenderer,
     scene: THREE.Scene,
     camera: THREE.PerspectiveCamera,
     canvas2D: HTMLCanvasElement,
+    heightAtProvider?: (x: number, z: number) => number,
   ) {
     this.renderer = renderer;
     this.scene = scene;
@@ -79,11 +98,10 @@ export class GameOrchestrator {
     this.floatingTextRenderer.setCamera(camera);
 
     this.enemyManager = new EnemyManager(this.hud);
-    const heightAt = (x: number, z: number) => this.sampleGroundY(x, z);
+    // 地形高度优先使用场景提供的地形采样（避免射线打到天空/角色）
+    const heightAt = heightAtProvider ?? ((x: number, z: number) => this.sampleGroundY(x, z));
     this.enemySpawner = new EnemySpawner(this.enemyManager, this.scene, { targetCount: 12, heightAt });
     this.collectibles = new CollectibleSpawner(this.scene, { count: 18, heightAt });
-    // 山地关卡 Boss：岩巨人（固定刷新在东北高地）
-    this.enemySpawner.spawnBoss(ROCK_GIANT_DEF, 42, -42);
 
     // 技能栏（数字键 1-4 释放）
     this.skillManager.batchRegisterSkills(
@@ -97,9 +115,7 @@ export class GameOrchestrator {
       if (idx >= 0 && this.skillBarKeys[idx]) this.castSkill(this.skillBarKeys[idx]);
     });
 
-    // 存档：启动加载 + 关闭前保存
-    this.restoreGame();
-    window.addEventListener('beforeunload', () => this.persistGame());
+    // 子系统（顺序：背包/任务/拾取 → 读档）
     this.inventorySystem = new InventorySystem(50);
     this.questManager = new QuestManager(this.hud, this.inventorySystem);
     this.pickupSystem = new PickupSystem();
@@ -120,8 +136,27 @@ export class GameOrchestrator {
 
     this.pickupSystem.setOnPickup((drop: LootDrop) => {
       this.inventorySystem.addItem(drop.itemId);
+      this.questManager.reportCollect(drop.itemId);
       this.hud.showNotification('拾取: ' + drop.itemId);
     });
+
+    // 敌人死亡 → 任务击杀进度；BOSS 死亡 → 关卡通关
+    this.enemyManager.setOnEnemyDeath((enemy) => {
+      this.questManager.reportKill(enemy.def.id);
+      if (enemy.def.type === 'boss') {
+        this.onBossDefeated(enemy.def.name);
+      }
+    });
+
+    // 关卡通关面板关闭按钮
+    const clearBtn = document.getElementById('btn-level-clear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => this.dismissLevelClear());
+    }
+
+    // 存档：启动加载 + 关闭前保存
+    this.restoreGame();
+    window.addEventListener('beforeunload', () => this.persistGame());
 
     this.hud.setOnUpdate((state: HUDState) => {
       this.updateHUD(state);
@@ -129,13 +164,17 @@ export class GameOrchestrator {
   }
 
   /**
-   * 启动游戏主循环
+   * 激活玩法层（由引擎主循环驱动 update/renderOverlay）
    */
   public start(): void {
     if (this.isRunning) return;
     this.isRunning = true;
     this.clock.start();
-    this.animate();
+
+    // 没有读档任务时，从山地关卡任务链第一个任务开始
+    if (this.questManager.getAllQuests().length === 0) {
+      this.questManager.startChain(MOUNTAIN_QUEST_CHAIN_IDS);
+    }
 
     // 音频：主题 BGM + 环境音（首次用户手势后生效）
     this.audioSystem.playTheme('mountain');
@@ -164,32 +203,26 @@ export class GameOrchestrator {
     this.persistGame();
     this.ambientAudio.stop();
     this.audioSystem.stopBgm();
-    if (this.animationId) {
-      cancelAnimationFrame(this.animationId);
-    }
     console.log('[GameOrchestrator] 游戏停止');
   }
 
+  /** 注入玩家位置（引擎主循环每帧驱动） */
+  public setPlayerPositionProvider(provider: () => { x: number; z: number }): void {
+    this.playerPositionProvider = provider;
+  }
+
   /**
-   * 游戏主循环
+   * 由引擎主循环调用的单帧更新
    */
-  private animate = (): void => {
-    if (!this.isRunning) return;
-    this.animationId = requestAnimationFrame(this.animate);
-
-    if (this.isPaused) return;
-
-    const delta = Math.min(this.clock.getDelta(), 0.1); // 防跳帧
-    const time = this.clock.getElapsedTime();
-
-    this.tick(delta, time);
-    this.render();
-  };
+  public update(delta: number): void {
+    if (!this.isRunning || this.isPaused) return;
+    this.tick(delta);
+  }
 
   /**
    * 单帧更新
    */
-  private tick(delta: number, time: number): void {
+  private tick(delta: number): void {
     // 处理输入
     const input = this.inputManager.poll();
     if (input) {
@@ -207,6 +240,24 @@ export class GameOrchestrator {
     this.hud.tick(delta);
 
     const playerPos = this.getApproximatePlayerPosition();
+
+    // 到达地标 → 推进探索类任务
+    if (playerPos) {
+      for (const landmark of this.travelLandmarks) {
+        if (this.visitedLocations.has(landmark.id)) continue;
+        if (Math.hypot(playerPos.x - landmark.x, playerPos.z - landmark.z) <= landmark.radius) {
+          this.visitedLocations.add(landmark.id);
+          this.questManager.reportTravel(landmark.id);
+        }
+      }
+    }
+
+    // 任务链推进到「讨伐岩巨人」时才在东北高地刷新 BOSS
+    if (!this.bossSpawned && this.questManager.getQuest('mt_boss')?.isActive) {
+      this.bossSpawned = true;
+      this.enemySpawner.spawnBoss(ROCK_GIANT_DEF, 42, -42);
+      this.hud.showNotification('东北高地传来震动：岩巨人苏醒了！');
+    }
 
     // 敌人 AI 行为（巡逻/警戒/追击/攻击/逃跑）
     if (playerPos) {
@@ -296,40 +347,77 @@ export class GameOrchestrator {
       this.minimap.setEntities(entities);
       this.minimap.setPlayerPosition(playerPos.x, playerPos.z, angle);
     }
+
+    // 任务面板（版本号变化时才重建 DOM）
+    this.renderQuestPanel();
+  }
+
+  /** 渲染任务面板：标题 + 当前阶段 + 进度 */
+  private renderQuestPanel(): void {
+    const revision = this.questManager.getRevision();
+    if (revision === this.lastQuestRevision) return;
+    this.lastQuestRevision = revision;
+
+    const panel = document.getElementById('quest-panel');
+    const list = document.getElementById('quest-list');
+    if (!panel || !list) return;
+
+    const active = this.questManager.getActiveQuests();
+    if (active.length === 0) {
+      panel.classList.add('hidden');
+      list.innerHTML = '';
+      return;
+    }
+    panel.classList.remove('hidden');
+    list.innerHTML = active.map((quest) => {
+      const stage = quest.stages[quest.stage];
+      if (!stage) return '';
+      const obj = stage.objective;
+      const target = obj.targetCount ?? 1;
+      const current = Math.min(obj.currentCount ?? 0, target);
+      const countable = obj.type === 'kill' || obj.type === 'collect';
+      const progress = countable ? ` <span class="quest-progress">(${current}/${target})</span>` : '';
+      return `<div class="quest-list-item">`
+        + `<div class="quest-name">${quest.title}</div>`
+        + `<div class="quest-stage">${stage.description}${progress}</div>`
+        + `</div>`;
+    }).join('');
   }
 
   /**
-   * 渲染
+   * 2D 叠加层渲染（浮动文字 / 小地图 / 技能栏）
+   * 由引擎在主场景渲染后调用
    */
-  private render(): void {
-    // 主场景
-    this.renderer.render(this.scene, this.camera);
-    // 浮动文字层（通过 Canvas2D 渲染）
+  public renderOverlay(): void {
+    if (!this.isRunning) return;
+    // 浮动文字层（内部会清空整张 2D 画布）
     this.floatingTextRenderer.render();
+    const ctx2d = this.canvas2D.getContext('2d');
+    if (!ctx2d) return;
     // 小地图叠加到 HUD 右上角
     if (this.minimap) {
-      const ctx2d = this.canvas2D.getContext('2d');
-      if (ctx2d) {
-        ctx2d.drawImage(this.minimap.getCanvas(), this.canvas2D.width - 196, 16);
-      }
+      ctx2d.drawImage(this.minimap.getCanvas(), this.canvas2D.width - 196, 16);
     }
     // 技能栏叠加到 HUD 底部居中
     if (this.skillBar) {
-      const ctx2d = this.canvas2D.getContext('2d');
-      if (ctx2d) {
-        ctx2d.drawImage(
-          this.skillBar.getCanvas(),
-          (this.canvas2D.width - 384) / 2,
-          this.canvas2D.height - 88
-        );
-      }
+      ctx2d.drawImage(
+        this.skillBar.getCanvas(),
+        (this.canvas2D.width - 384) / 2,
+        this.canvas2D.height - 88
+      );
     }
+  }
+
+  /** 窗口尺寸变化时同步 2D 叠加层 */
+  public resizeOverlay(width: number, height: number): void {
+    this.floatingTextRenderer.setSize(width, height);
   }
 
   /** 存档：打包玩家/背包/世界状态写入 localStorage */
   private persistGame(): void {
     const st = this.hud.getState();
-    const pos = this.camera.position;
+    const playerPos = this.getApproximatePlayerPosition() ?? { x: 0, z: 0 };
+    const pos = { x: playerPos.x, y: this.camera.position.y, z: playerPos.z };
     const player: PlayerSaveData = {
       id: 'player_1',
       name: '冒险者',
@@ -361,6 +449,7 @@ export class GameOrchestrator {
       collectiblesCollected: [],
       unlockedAreas: ['mountain_pass'],
       worldEventTriggers: {},
+      quests: this.questManager.saveState(),
     };
     const settings: GameSettingsSaveData = {
       volume: 0.8, mouseSensitivity: 1, showHealthBar: true, showManaBar: true,
@@ -370,16 +459,28 @@ export class GameOrchestrator {
     SaveSystem.saveGame(data);
   }
 
-  /** 读档：恢复玩家属性与位置 */
+  /** 读档：恢复玩家属性、背包与任务进度 */
   private restoreGame(): void {
     const data: SaveData | null = SaveSystem.loadGame();
     if (!data) return;
+    this.loadedSave = true;
     const p = data.player;
     this.hud.updateState({
       hp: p.hp, maxHp: p.maxHp, mp: p.mp, maxMp: p.maxMp,
       xp: p.xp, xpToNext: p.xpToNextLevel, level: p.level, gold: data.gold,
     });
-    this.camera.position.set(p.position.x, p.position.y, p.position.z);
+
+    // 背包
+    for (const item of data.inventory ?? []) {
+      this.inventorySystem.addItem(item.itemId, item.quantity ?? 1);
+    }
+
+    // 任务链进度
+    const savedQuests = data.worldState?.quests;
+    if (savedQuests && savedQuests.length > 0) {
+      this.questManager.restore(savedQuests, MOUNTAIN_QUEST_CHAIN_IDS);
+    }
+
     this.hud.showNotification('存档已加载：' + p.name + ' Lv.' + p.level);
   }
 
@@ -519,6 +620,7 @@ export class GameOrchestrator {
     if (collectible) {
       this.collectibles.gather(collectible);
       this.inventorySystem.addItem(collectible.itemId);
+      this.questManager.reportCollect(collectible.itemId);
       this.hud.addFloatingText('+' + collectible.name, playerPos.x, playerPos.z, 0x66ff99);
       this.audioSystem.playSfx('pickup');
       this.hud.showNotification('采集: ' + collectible.name);
@@ -538,12 +640,52 @@ export class GameOrchestrator {
   }
 
   /**
-   * 获取玩家近似位置
+   * 获取玩家位置（优先使用引擎注入的真实角色位置）
    */
   private getApproximatePlayerPosition(): { x: number; z: number } | null {
-    // 简化：从相机位置推断
+    if (this.playerPositionProvider) {
+      return this.playerPositionProvider();
+    }
+    // 退化方案：从相机位置推断
     const pos = this.camera.position;
     return { x: pos.x, z: pos.z };
+  }
+
+  /** BOSS 被击败：发奖励 + 弹出关卡通关面板 */
+  private onBossDefeated(bossName: string): void {
+    if (this.bossDefeated) return;
+    this.bossDefeated = true;
+
+    this.hud.addXP(300);
+    this.hud.addGold(200);
+    this.hud.showNotification('BOSS 已击败：' + bossName + '！第一关完成');
+    this.audioSystem.playSfx('death');
+    this.combatFeedback.addShake(0.5, 0.5);
+    this.persistGame();
+
+    const overlay = document.getElementById('level-clear');
+    const stats = document.getElementById('level-clear-stats');
+    const st = this.hud.getState();
+    if (stats) {
+      stats.innerHTML =
+        `<div>等级 <span>Lv.${st.level}</span></div>`
+        + `<div>金币 <span>${st.gold}</span></div>`
+        + `<div>完成任务 <span>${this.questManager.getCompletedCount()} / 5</span></div>`;
+    }
+    if (overlay) {
+      overlay.classList.remove('hidden');
+    }
+    this.isPaused = true;
+    if (document.pointerLockElement) {
+      document.exitPointerLock();
+    }
+  }
+
+  /** 关闭通关面板，继续探索 */
+  private dismissLevelClear(): void {
+    const overlay = document.getElementById('level-clear');
+    if (overlay) overlay.classList.add('hidden');
+    this.isPaused = false;
   }
 
   /** 射线采样地表高度（怪物/采集物贴地放置） */
@@ -623,4 +765,5 @@ export class GameOrchestrator {
   public getAudioSystem(): AudioSystem { return this.audioSystem; }
   public setPaused(p: boolean): void { this.isPaused = p; }
   public isGameRunning(): boolean { return this.isRunning; }
+  public hasSaveData(): boolean { return this.loadedSave; }
 }

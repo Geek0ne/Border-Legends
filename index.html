@@ -10,6 +10,8 @@
   <!-- 游戏容器 -->
   <div id="game-container">
     <canvas id="game-canvas"></canvas>
+    <!-- 2D 叠加层：浮动伤害数字 / 小地图 / 技能栏 -->
+    <canvas id="fx-canvas"></canvas>
   </div>
 
   <!-- HUD 覆盖层 -->
@@ -72,6 +74,19 @@
       <div id="selected-character-info" class="selected-info hidden"></div>
       <div class="button-group">
         <button id="start-btn" class="btn-primary" disabled>开始冒险</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 关卡通关面板（击败 BOSS 后显示） -->
+  <div id="level-clear" class="overlay-screen hidden">
+    <div class="panel level-clear-panel">
+      <h1>🏆 第一关完成</h1>
+      <h2>山地关口 · Mountain Pass</h2>
+      <p id="level-clear-desc">岩巨人倒下，山道重新归于平静。边境的商队可以再次通行了。</p>
+      <div id="level-clear-stats" class="level-clear-stats"></div>
+      <div class="button-group">
+        <button id="btn-level-clear" class="btn-primary">继续探索</button>
       </div>
     </div>
   </div>

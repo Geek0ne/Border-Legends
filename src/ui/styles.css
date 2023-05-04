@@ -56,6 +56,16 @@ body {
   height: 100%;
 }
 
+/* 2D 叠加层（浮动文字 / 小地图 / 技能栏） */
+#fx-canvas {
+  position: absolute;
+  top: 0; left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 9;
+}
+
 /* ========== HUD 覆盖层 ========== */
 #hud {
   position: absolute;
@@ -183,6 +193,58 @@ body {
   text-decoration: line-through;
   color: var(--color-success);
 }
+
+.quest-name {
+  font-weight: bold;
+  color: var(--color-light);
+  margin-bottom: 2px;
+}
+
+.quest-stage {
+  font-size: var(--font-size-sm);
+  color: var(--color-gray);
+}
+
+.quest-progress {
+  color: var(--color-secondary);
+  font-weight: bold;
+}
+
+/* ========== 关卡通关面板 ========== */
+.level-clear-panel {
+  text-align: center;
+  min-width: 420px;
+  max-width: 90vw;
+  border: 1px solid rgba(240, 165, 0, 0.6);
+}
+
+.level-clear-panel h1 {
+  color: var(--color-secondary);
+  font-size: 32px;
+  margin-bottom: 4px;
+}
+
+.level-clear-panel h2 {
+  font-size: var(--font-size-lg);
+  color: var(--color-light);
+  margin-bottom: 16px;
+}
+
+.level-clear-panel p {
+  color: var(--color-gray);
+  margin-bottom: 16px;
+  line-height: 1.6;
+}
+
+.level-clear-stats {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin-bottom: 20px;
+  color: var(--color-light);
+}
+
+.level-clear-stats span { color: var(--color-secondary); font-weight: bold; }
 
 /* ========== 小地图 ========== */
 #minimap {

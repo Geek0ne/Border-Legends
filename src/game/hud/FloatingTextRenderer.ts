@@ -50,6 +50,14 @@ export class FloatingTextRenderer {
     this.camera = camera;
   }
 
+  /** 窗口尺寸变化时同步画布尺寸 */
+  public setSize(width: number, height: number): void {
+    this.width = width;
+    this.height = height;
+    this.canvas.width = width;
+    this.canvas.height = height;
+  }
+
   public setOnUpdate(cb: (texts: FloatingText[]) => void): void {
     this.onTextsUpdate = cb;
   }

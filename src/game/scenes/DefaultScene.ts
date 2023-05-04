@@ -176,8 +176,18 @@ export class DefaultScene extends Scene {
     return this.playerController?.getCharacter() || new CharacterModel();
   }
 
+  /** 场景创建的角色控制器（含地面碰撞检测），供引擎复用 */
+  public getPlayerController(): PlayerController | null {
+    return this.playerController;
+  }
+
   public getGroundDetector(): GroundDetector | null {
     return this.groundDetector;
+  }
+
+  /** 地形高度采样（敌人/采集物贴地、任务地标判定） */
+  public getHeightAt(x: number, z: number): number {
+    return this.env ? this.env.heightAt(x, z) : 0;
   }
 
   update(delta: number): void {

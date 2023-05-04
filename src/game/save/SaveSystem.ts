@@ -56,6 +56,8 @@ export interface WorldSaveData {
   collectiblesCollected: string[];
   unlockedAreas: string[];
   worldEventTriggers: Record<string, boolean>;
+  /** 任务链存档（阶段/目标计数/完成状态） */
+  quests?: import('../../types').QuestSaveEntry[];
 }
 
 export interface GameSettingsSaveData {

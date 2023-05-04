@@ -244,6 +244,8 @@ export interface QuestSaveEntry {
   questId: string;
   stage: number;
   isCompleted: boolean;
+  /** 当前阶段目标已完成的计数 */
+  objectiveCount?: number;
 }
 
 export interface SaveData {

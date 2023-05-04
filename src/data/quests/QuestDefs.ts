@@ -223,13 +223,139 @@ export const DAILY_QUEST_EXPLORATION: Quest = {
   isDaily: true,
 };
 
+// ==================== 第一关：山地关口任务链 ====================
+
+/**
+ * 山地关卡主线（5 个任务，顺序推进）
+ * 目标全部由运行时事件驱动：到达地点 / 击杀怪物 / 采集资源 / 击杀 BOSS
+ */
+export const MOUNTAIN_QUEST_CAMP: Quest = {
+  id: 'mt_camp',
+  title: '抵达山地营地',
+  type: QuestType.MAIN,
+  chapter: 1,
+  description: '山道上的营地是探险者的落脚点，先去石碑前确认方位。',
+  stages: [
+    {
+      stage: QuestStage.EXPLORATION,
+      description: '走到营地石碑前',
+      objective: { type: QuestObjectiveType.TRAVEL, locationId: 'mountain_camp', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(1, []),
+  rewards: makeRewards(40, 10, []),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const MOUNTAIN_QUEST_WOLVES: Quest = {
+  id: 'mt_wolves',
+  title: '清剿灰狼',
+  type: QuestType.MAIN,
+  chapter: 1,
+  description: '狼群切断了营地与外界的补给线，先把它们赶出山道。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击杀灰狼',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'wolf', targetCount: 3, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(1, []),
+  rewards: makeRewards(80, 30, ['small_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const MOUNTAIN_QUEST_ORE: Quest = {
+  id: 'mt_ore',
+  title: '修复装备的铁矿',
+  type: QuestType.MAIN,
+  chapter: 1,
+  description: '营地的铁匠需要铁矿修补镐头，山道旁的矿脉可以采集。',
+  stages: [
+    {
+      stage: QuestStage.COLLECTION,
+      description: '采集铁矿',
+      objective: { type: QuestObjectiveType.COLLECT, itemId: 'iron_ore', targetCount: 3, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(1, []),
+  rewards: makeRewards(100, 40, ['small_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const MOUNTAIN_QUEST_SKELETONS: Quest = {
+  id: 'mt_skeletons',
+  title: '肃清骷髅前哨',
+  type: QuestType.MAIN,
+  chapter: 1,
+  description: '骷髅兵在前哨集结，它们正把守通往高地的唯一隘口。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击杀骷髅兵',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'skeleton', targetCount: 4, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(2, []),
+  rewards: makeRewards(150, 60, ['iron_helm']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const MOUNTAIN_QUEST_BOSS: Quest = {
+  id: 'mt_boss',
+  title: '讨伐岩巨人',
+  type: QuestType.MAIN,
+  chapter: 1,
+  description: '东北高地的岩巨人苏醒了，它就是山道塌方的元凶。终结它。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击败岩巨人',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'rock_giant', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(3, []),
+  rewards: makeRewards(600, 300, ['knight_sword', 'rare_gem']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const MOUNTAIN_QUEST_CHAIN: Quest[] = [
+  MOUNTAIN_QUEST_CAMP,
+  MOUNTAIN_QUEST_WOLVES,
+  MOUNTAIN_QUEST_ORE,
+  MOUNTAIN_QUEST_SKELETONS,
+  MOUNTAIN_QUEST_BOSS,
+];
+
+export const MOUNTAIN_QUEST_CHAIN_IDS: string[] = MOUNTAIN_QUEST_CHAIN.map((q) => q.id);
+
 // ==================== 任务汇总 ====================
 
 export const MAIN_QUESTS: Quest[] = [MAIN_QUEST_CHAPTER1_START, MAIN_QUEST_CHAPTER1_END];
 export const SIDE_QUESTS: Quest[] = [SIDE_QUEST_WOLF_HUNT, SIDE_QUEST_POTION_MATERIALS];
 export const DAILY_QUESTS: Quest[] = [DAILY_QUEST_SLIME_CLEAN, DAILY_QUEST_EXPLORATION];
 
-export const ALL_QUESTS: Quest[] = [...MAIN_QUESTS, ...SIDE_QUESTS, ...DAILY_QUESTS];
+export const ALL_QUESTS: Quest[] = [
+  ...MAIN_QUESTS,
+  ...SIDE_QUESTS,
+  ...DAILY_QUESTS,
+  ...MOUNTAIN_QUEST_CHAIN,
+];
 
 export const QUEST_MAP: Record<string, Quest> = {};
 for (const quest of ALL_QUESTS) {

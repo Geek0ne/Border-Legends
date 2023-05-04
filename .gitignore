@@ -2,3 +2,5 @@ node_modules/
 dist/
 dist-electron/
 *.log
+.tmp/
+.trae-html-share-packages/

@@ -92,9 +92,10 @@ export class CharacterSelectUI {
 
   private renderStatBar(label: string, value: number, maxValue: number, color1: string, color2: string): string {
     const pct = Math.min((value / maxValue) * 100, 100).toFixed(1);
+    const gradient = "linear-gradient(90deg, " + color1 + ", " + color2 + ")";
     return "<div class=\"stat-bar-row\">"
       + "<span class=\"stat-label\">" + label + "</span>"
-      + "<div class=\"stat-bar\"><div class=\"stat-bar-fill\" style=\"background: linear-gradient(90deg, " + color1 + ", " + color2 + "; width: " + pct + "%;\"></div></div>"
+      + "<div class=\"stat-bar\"><div class=\"stat-bar-fill\" style=\"background: " + gradient + "; width: " + pct + "%;\"></div></div>"
       + "<span class=\"stat-value\">" + value + "</span>"
       + "</div>";
   }

@@ -60,7 +60,6 @@ export class PlayerController {
   private gravity: number = -20.0;
   private rollDuration: number = 0.6;
   private rollSpeed: number = 12.0;
-  private friction: number = 0.85;
   private airFriction: number = 0.95;
 
   // 相机角度
@@ -212,8 +211,9 @@ export class PlayerController {
       );
       this.physics.velocity.copy(moveVector);
     } else if (this.physics.isGrounded && !this.physics.isRolling) {
-      this.physics.velocity.x *= this.friction;
-      this.physics.velocity.z *= this.friction;
+      // 松开移动键立即停住，避免滑步
+      this.physics.velocity.x = 0;
+      this.physics.velocity.z = 0;
     }
 
     this.character.setState(newState);

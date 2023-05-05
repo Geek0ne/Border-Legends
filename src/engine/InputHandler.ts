@@ -38,7 +38,8 @@ export class InputHandler {
     });
 
     window.addEventListener('keyup', (e) => {
-      this.keys.set(e.code, false);
+      // 必须 delete；用 set(false) 时 keys.has() 仍为 true，会导致松键后持续移动
+      this.keys.delete(e.code);
       this.updateState();
     });
 
@@ -67,6 +68,18 @@ export class InputHandler {
         document.exitPointerLock();
       }
     });
+
+    // 失焦/切后台时清空按键，避免 keyup 丢失导致角色持续移动
+    window.addEventListener('blur', () => this.resetAll());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.resetAll();
+    });
+  }
+
+  private resetAll(): void {
+    this.keys.clear();
+    this.mouse.buttons = 0;
+    this.updateState();
   }
 
   private updateState(): void {

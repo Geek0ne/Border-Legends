@@ -63,10 +63,15 @@ manager.startChain(MOUNTAIN_QUEST_CHAIN_IDS);
 check('启动后只激活第一个任务 mt_camp', activeIds().join(',') === 'mt_camp', activeIds().join(','));
 check('任务链共 5 个任务', MOUNTAIN_QUEST_CHAIN_IDS.length === 5, String(MOUNTAIN_QUEST_CHAIN_IDS.length));
 
-// ===== 2. 到达地点 =====
-section('到达地点（TRAVEL）');
+// ===== 2. 到达地点 + NPC 对话 =====
+section('到达地点 / NPC 对话');
 const travelHits = manager.reportTravel('mountain_camp');
 check('到达山地营地推进 1 个任务', travelHits === 1, String(travelHits));
+check('进入「向营地斥候报到」阶段', manager.getQuest('mt_camp')!.stage === 1, String(manager.getQuest('mt_camp')!.stage));
+check('未对话前任务链不接续', activeIds().join(',') === 'mt_camp', activeIds().join(','));
+check('与非目标 NPC 对话不推进度', manager.reportTalk('village_chief') === 0);
+const talkHits = manager.reportTalk('camp_scout');
+check('与营地斥候对话完成 mt_camp', talkHits === 1 && manager.getQuest('mt_camp')!.isCompleted, String(talkHits));
 check('mt_camp 完成后激活 mt_wolves', activeIds().join(',') === 'mt_wolves', activeIds().join(','));
 
 // ===== 3. 击杀计数 =====
@@ -118,6 +123,7 @@ section('中途存档');
 const mid = new QuestManager(hud, inventory);
 mid.startChain(MOUNTAIN_QUEST_CHAIN_IDS);
 mid.reportTravel('mountain_camp');
+mid.reportTalk('camp_scout');
 mid.reportKill('wolf');
 const midSaved = mid.saveState();
 const midRestored = new QuestManager(hud, inventory);

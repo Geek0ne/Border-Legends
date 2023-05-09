@@ -210,8 +210,57 @@ body {
   font-weight: bold;
 }
 
-/* ========== 关卡通关面板 ========== */
-.level-clear-panel {
+/* ========== NPC 交互提示 / 对话框 ========== */
+#interact-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 132px;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  background: rgba(8, 10, 18, 0.82);
+  border: 1px solid rgba(240, 165, 0, 0.55);
+  border-radius: 8px;
+  color: var(--color-secondary);
+  font-size: var(--font-size-base);
+  white-space: nowrap;
+}
+
+#dialogue-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 105px;
+  transform: translateX(-50%);
+  width: min(680px, 82vw);
+  padding: 16px 20px;
+  background: rgba(8, 10, 18, 0.94);
+  border: 1px solid rgba(240, 165, 0, 0.55);
+  border-radius: var(--panel-radius);
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+}
+
+#dialogue-name {
+  color: var(--color-secondary);
+  font-weight: bold;
+  margin-bottom: 8px;
+  font-size: var(--font-size-lg);
+}
+
+#dialogue-text {
+  color: var(--color-light);
+  line-height: 1.7;
+  min-height: 48px;
+  font-size: var(--font-size-base);
+}
+
+.dialogue-hint {
+  margin-top: 8px;
+  text-align: right;
+  color: var(--color-gray);
+  font-size: var(--font-size-sm);
+}
+
+/* ========== 关卡通关面板 ========== */.level-clear-panel {
   text-align: center;
   min-width: 420px;
   max-width: 90vw;

@@ -61,6 +61,37 @@ export const NPC_EXPLORER: NPCDef = {
   quests: ['daily_exploration'],
 };
 
-export const ALL_NPCS: NPCDef[] = [NPC_CHIEF, NPC_ALCHEMIST, NPC_HUNTER, NPC_EXPLORER];
+// ==================== 第一关：山地营地 ====================
+
+export const NPC_CAMP_SCOUT: NPCDef = {
+  id: 'camp_scout',
+  name: '营地斥候',
+  icon: '/assets/icons/npc_scout.png',
+  position: { x: 2.2, y: 0, z: -2.6 },
+  dialogue: [
+    '你终于来了，探险者。山道最近很不太平。',
+    '狼群切断了补给线，东北高地的岩巨人也被惊醒了。',
+    '先去清掉营地附近的灰狼，再顺着矿脉收集些铁矿回来。',
+  ],
+  quests: ['mt_camp', 'mt_wolves', 'mt_ore', 'mt_skeletons', 'mt_boss'],
+};
+
+export const NPC_CAMP_SMITH: NPCDef = {
+  id: 'camp_smith',
+  name: '营地铁匠',
+  icon: '/assets/icons/npc_smith.png',
+  position: { x: -3.6, y: 0, z: -4 },
+  dialogue: [
+    '铁锤敲了半辈子，还是头一回见山道塌成这样。',
+    '要是你能带回铁矿，我就能把大家的装备修一修。',
+    '岩巨人的岩心可是好材料……前提是你打得过它。',
+  ],
+  shopItems: ['small_health_potion'],
+};
+
+export const ALL_NPCS: NPCDef[] = [
+  NPC_CHIEF, NPC_ALCHEMIST, NPC_HUNTER, NPC_EXPLORER,
+  NPC_CAMP_SCOUT, NPC_CAMP_SMITH,
+];
 export const NPC_MAP: Record<string, NPCDef> = {};
 for (const npc of ALL_NPCS) NPC_MAP[npc.id] = npc;

@@ -123,6 +123,11 @@ export class QuestManager {
     return this.report(QuestObjectiveType.TRAVEL, locationId);
   }
 
+  /** 与 NPC 对话（对话结束后调用） */
+  public reportTalk(npcId: string): number {
+    return this.report(QuestObjectiveType.TALK, npcId);
+  }
+
   private report(kind: QuestObjectiveType, id: string): number {
     let progressed = 0;
     for (const quest of this.quests.values()) {
@@ -136,6 +141,7 @@ export class QuestManager {
       if (kind === QuestObjectiveType.KILL) matched = obj.targetId === id;
       else if (kind === QuestObjectiveType.COLLECT) matched = obj.itemId === id;
       else if (kind === QuestObjectiveType.TRAVEL) matched = obj.locationId === id;
+      else if (kind === QuestObjectiveType.TALK) matched = obj.npcId === id;
       if (!matched) continue;
 
       const target = obj.targetCount ?? 1;

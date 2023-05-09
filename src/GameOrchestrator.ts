@@ -19,6 +19,7 @@ import {
 } from './game/save/SaveSystem';
 import { QuestManager } from './game/quest/QuestManager';
 import { MOUNTAIN_QUEST_CHAIN_IDS } from './data/quests/QuestDefs';
+import { NPCDef, NPC_CAMP_SCOUT, NPC_CAMP_SMITH } from './data/npcs/NPCDefs';
 import { PickupSystem } from './game/pickup/PickupSystem';
 import { SceneManager } from './game/scenes/SceneManager';
 import { InventorySystem } from './systems/InventorySystem';
@@ -75,6 +76,13 @@ export class GameOrchestrator {
   /** 是否读到过存档 */
   private loadedSave: boolean = false;
 
+  // NPC 与对话
+  private npcs: Array<{ def: NPCDef; mesh: THREE.Group; marker: THREE.Mesh | null }> = [];
+  private nearbyNpc: NPCDef | null = null;
+  private dialogueState: { npc: NPCDef; line: number } | null = null;
+  private lastInteractHint: string = '';
+  private heightAt: (x: number, z: number) => number = () => 0;
+
   /** 山地关卡地标（到达后推进 TRAVEL 类任务） */
   private readonly travelLandmarks: Array<{ id: string; x: number; z: number; radius: number }> = [
     { id: 'mountain_camp', x: 0, z: 0, radius: 14 },
@@ -99,9 +107,13 @@ export class GameOrchestrator {
 
     this.enemyManager = new EnemyManager(this.hud);
     // 地形高度优先使用场景提供的地形采样（避免射线打到天空/角色）
-    const heightAt = heightAtProvider ?? ((x: number, z: number) => this.sampleGroundY(x, z));
+    this.heightAt = heightAtProvider ?? ((x: number, z: number) => this.sampleGroundY(x, z));
+    const heightAt = this.heightAt;
     this.enemySpawner = new EnemySpawner(this.enemyManager, this.scene, { targetCount: 12, heightAt });
     this.collectibles = new CollectibleSpawner(this.scene, { count: 18, heightAt });
+
+    // 营地 NPC（斥候 / 铁匠）
+    this.spawnCampNPCs();
 
     // 技能栏（数字键 1-4 释放）
     this.skillManager.batchRegisterSkills(
@@ -152,6 +164,12 @@ export class GameOrchestrator {
     const clearBtn = document.getElementById('btn-level-clear');
     if (clearBtn) {
       clearBtn.addEventListener('click', () => this.dismissLevelClear());
+    }
+
+    // 点击对话框推进对话
+    const dialoguePanel = document.getElementById('dialogue-panel');
+    if (dialoguePanel) {
+      dialoguePanel.addEventListener('click', () => this.advanceDialogue());
     }
 
     // 存档：启动加载 + 关闭前保存
@@ -262,6 +280,7 @@ export class GameOrchestrator {
     // 敌人 AI 行为（巡逻/警戒/追击/攻击/逃跑）
     if (playerPos) {
       this.enemyManager.updateAI(delta, playerPos, true);
+      this.updateNPCs(delta, playerPos);
     }
     this.enemyManager.tick(delta);
     this.enemySpawner.tick(delta, playerPos ?? null);
@@ -340,6 +359,9 @@ export class GameOrchestrator {
       const angle = Math.atan2(dir.x, dir.z);
       const entities: MinimapEntity[] = [
         { x: playerPos.x, z: playerPos.z, type: 'player' },
+        ...this.npcs.map((n) => ({
+          x: n.mesh.position.x, z: n.mesh.position.z, type: 'npc' as const,
+        })),
         ...this.enemyManager.getEnemiesInRange(playerPos).map((e: any) => ({
           x: e.position.x, z: e.position.z, type: 'enemy' as const,
         })),
@@ -382,6 +404,177 @@ export class GameOrchestrator {
         + `<div class="quest-stage">${stage.description}${progress}</div>`
         + `</div>`;
     }).join('');
+  }
+
+  // ==================== NPC 与对话 ====================
+
+  /** 在山地营地生成 NPC（斥候 / 铁匠） */
+  private spawnCampNPCs(): void {
+    for (const def of [NPC_CAMP_SCOUT, NPC_CAMP_SMITH]) {
+      const mesh = this.buildNPCMesh(def);
+      const y = this.heightAt(def.position.x, def.position.z);
+      mesh.position.set(def.position.x, y, def.position.z);
+      this.scene.add(mesh);
+
+      // 头顶任务感叹号（可交互 NPC）
+      const markerMat = new THREE.MeshStandardMaterial({
+        color: 0xffd740, emissive: 0xffaa00, emissiveIntensity: 1.1, roughness: 0.4,
+      });
+      const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), markerMat);
+      marker.position.set(0, 2.15, 0);
+      mesh.add(marker);
+
+      this.npcs.push({ def, mesh, marker });
+    }
+    console.log('[GameOrchestrator] 营地 NPC 已生成:', this.npcs.map((n) => n.def.name).join('/'));
+  }
+
+  /** 程序化 NPC 模型：长袍 + 头部 + 帽子 + 名牌 */
+  private buildNPCMesh(def: NPCDef): THREE.Group {
+    const g = new THREE.Group();
+    const isSmith = def.id === 'camp_smith';
+    const robeColor = isSmith ? 0x6b4a2f : 0x2e5d3a;
+    const trimColor = isSmith ? 0x3a2a1c : 0x1f3d27;
+
+    const robe = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.24, 0.42, 1.05, 8),
+      new THREE.MeshStandardMaterial({ color: robeColor, roughness: 0.9, flatShading: true })
+    );
+    robe.position.y = 0.52;
+    robe.castShadow = true;
+    g.add(robe);
+
+    const belt = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.3, 0.3, 0.08, 8),
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.8 })
+    );
+    belt.position.y = 0.72;
+    g.add(belt);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.17, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd9b38c, roughness: 0.7 })
+    );
+    head.position.y = 1.22;
+    head.castShadow = true;
+    g.add(head);
+
+    const hat = new THREE.Mesh(
+      new THREE.ConeGeometry(0.26, 0.3, 8),
+      new THREE.MeshStandardMaterial({ color: trimColor, roughness: 0.85, flatShading: true })
+    );
+    hat.position.y = 1.47;
+    hat.castShadow = true;
+    g.add(hat);
+
+    // 名牌
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = 'rgba(0,0,0,0.65)';
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.fillStyle = '#ffd740';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(def.name, 128, 32);
+    }
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: new THREE.CanvasTexture(canvas), transparent: true,
+    }));
+    sprite.position.set(0, 2.55, 0);
+    sprite.scale.set(2.6, 0.65, 1);
+    g.add(sprite);
+
+    return g;
+  }
+
+  /** 每帧：NPC 待机动画 + 玩家附近可交互 NPC 检测 */
+  private updateNPCs(_delta: number, playerPos: { x: number; z: number }): void {
+    const time = this.clock.getElapsedTime();
+    let nearest: NPCDef | null = null;
+    let minDist = 3.6;
+
+    for (const npc of this.npcs) {
+      if (npc.marker) {
+        npc.marker.position.y = 2.15 + Math.sin(time * 2 + npc.mesh.position.x) * 0.08;
+        npc.marker.rotation.y += 0.02;
+      }
+      const d = Math.hypot(
+        npc.mesh.position.x - playerPos.x,
+        npc.mesh.position.z - playerPos.z
+      );
+      if (d < minDist) {
+        minDist = d;
+        nearest = npc.def;
+      }
+    }
+
+    this.nearbyNpc = nearest;
+    if (this.dialogueState) {
+      this.setInteractHint('');
+    } else {
+      this.setInteractHint(nearest ? `[E] 与 ${nearest.name} 对话` : '');
+    }
+  }
+
+  private setInteractHint(text: string): void {
+    if (text === this.lastInteractHint) return;
+    this.lastInteractHint = text;
+    const el = document.getElementById('interact-hint');
+    if (!el) return;
+    if (text) {
+      el.textContent = text;
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  }
+
+  /** 打开 NPC 对话 */
+  private openDialogue(npc: NPCDef): void {
+    this.dialogueState = { npc, line: 0 };
+    this.renderDialogue();
+    this.setInteractHint('');
+    this.audioSystem.playSfx('menu');
+  }
+
+  /** 推进到下一句；最后一句后结束对话并上报 TALK 任务事件 */
+  private advanceDialogue(): void {
+    if (!this.dialogueState) return;
+    const { npc, line } = this.dialogueState;
+    if (line + 1 < npc.dialogue.length) {
+      this.dialogueState.line = line + 1;
+      this.renderDialogue();
+      return;
+    }
+    this.closeDialogue();
+  }
+
+  private closeDialogue(): void {
+    if (!this.dialogueState) return;
+    const npc = this.dialogueState.npc;
+    this.dialogueState = null;
+    const panel = document.getElementById('dialogue-panel');
+    if (panel) panel.classList.add('hidden');
+    this.questManager.reportTalk(npc.id);
+  }
+
+  private renderDialogue(): void {
+    const state = this.dialogueState;
+    const panel = document.getElementById('dialogue-panel');
+    const nameEl = document.getElementById('dialogue-name');
+    const textEl = document.getElementById('dialogue-text');
+    const hintEl = panel?.querySelector('.dialogue-hint') as HTMLElement | null;
+    if (!state || !panel) return;
+    if (nameEl) nameEl.textContent = state.npc.name;
+    if (textEl) textEl.textContent = state.npc.dialogue[state.line] ?? '';
+    if (hintEl) {
+      hintEl.textContent = state.line + 1 < state.npc.dialogue.length ? '[E] 继续' : '[E] 结束对话';
+    }
+    panel.classList.remove('hidden');
   }
 
   /**
@@ -518,6 +711,16 @@ export class GameOrchestrator {
    * 处理输入事件
    */
   private handleInput(input: any, delta: number): void {
+    // 对话中：E 推进/结束，Esc 关闭，屏蔽其它操作
+    if (this.dialogueState) {
+      if (input.interact) {
+        this.advanceDialogue();
+      } else if (input.menu) {
+        this.closeDialogue();
+      }
+      return;
+    }
+
     // TODO: 将输入传递给玩家控制器
     if (input.attack) {
       this.performAttack();
@@ -615,6 +818,12 @@ export class GameOrchestrator {
     const playerPos = this.getApproximatePlayerPosition();
     if (!playerPos) return;
 
+    // NPC 优先：靠近时按 E 打开对话
+    if (this.nearbyNpc) {
+      this.openDialogue(this.nearbyNpc);
+      return;
+    }
+
     // 采集
     const collectible = this.collectibles.findNearby(playerPos, 3.2);
     if (collectible) {
@@ -655,6 +864,7 @@ export class GameOrchestrator {
   private onBossDefeated(bossName: string): void {
     if (this.bossDefeated) return;
     this.bossDefeated = true;
+    if (this.dialogueState) this.closeDialogue();
 
     this.hud.addXP(300);
     this.hud.addGold(200);

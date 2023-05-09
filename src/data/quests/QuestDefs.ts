@@ -241,6 +241,11 @@ export const MOUNTAIN_QUEST_CAMP: Quest = {
       description: '走到营地石碑前',
       objective: { type: QuestObjectiveType.TRAVEL, locationId: 'mountain_camp', targetCount: 1, currentCount: 0 },
     },
+    {
+      stage: QuestStage.TALK,
+      description: '向营地斥候报到',
+      objective: { type: QuestObjectiveType.TALK, npcId: 'camp_scout', targetCount: 1, currentCount: 0 },
+    },
   ],
   requirements: makeRequirements(1, []),
   rewards: makeRewards(40, 10, []),

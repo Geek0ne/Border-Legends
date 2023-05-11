@@ -18,6 +18,7 @@ export interface CollectibleSpawnerOptions {
   area?: number;
   heightAt?: (x: number, z: number) => number;
   respawnSeconds?: number;
+  theme?: 'mountain' | 'jungle';
 }
 
 interface CollectibleDef {
@@ -90,10 +91,58 @@ function buildPineCone(): THREE.Group {
   return g;
 }
 
+const moonPetal = new THREE.MeshStandardMaterial({
+  color: 0xdff4ff, emissive: 0x8fd8ff, emissiveIntensity: 0.85, roughness: 0.35,
+});
+const moonCore = new THREE.MeshStandardMaterial({
+  color: 0xffffff, emissive: 0xbfe9ff, emissiveIntensity: 1.4, roughness: 0.2,
+});
+const venomShell = new THREE.MeshStandardMaterial({
+  color: 0x7fae4a, roughness: 0.45, transparent: true, opacity: 0.85, flatShading: true,
+});
+
+function buildMoonflower(): THREE.Group {
+  const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.5, 5), herbLeaf);
+  stem.position.y = 0.25;
+  g.add(stem);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    const petal = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), moonPetal);
+    petal.position.set(Math.cos(a) * 0.1, 0.52, Math.sin(a) * 0.1);
+    petal.scale.set(1.4, 0.5, 0.8);
+    petal.rotation.y = -a;
+    g.add(petal);
+  }
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), moonCore);
+  core.position.y = 0.55;
+  g.add(core);
+  return g;
+}
+
+function buildVenomSac(): THREE.Group {
+  const g = new THREE.Group();
+  const pod = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 6), venomShell);
+  pod.position.y = 0.22;
+  pod.scale.set(1, 1.3, 1);
+  pod.castShadow = true;
+  g.add(pod);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.18, 6), pine);
+  cap.position.y = 0.44;
+  g.add(cap);
+  return g;
+}
+
 const DEFS: CollectibleDef[] = [
   { itemId: 'iron_ore', name: '铁矿石', weight: 35, build: buildOreVein },
   { itemId: 'herb', name: '草药', weight: 40, build: buildHerb },
   { itemId: 'pinecone', name: '松果', weight: 25, build: buildPineCone },
+];
+
+const JUNGLE_DEFS: CollectibleDef[] = [
+  { itemId: 'moonflower', name: '月光花', weight: 45, build: buildMoonflower },
+  { itemId: 'herb', name: '草药', weight: 30, build: buildHerb },
+  { itemId: 'venom_gland', name: '毒囊', weight: 25, build: buildVenomSac },
 ];
 
 export class CollectibleSpawner {
@@ -103,11 +152,13 @@ export class CollectibleSpawner {
   private clock: number = 0;
   private heightAt: (x: number, z: number) => number;
   private respawnSeconds: number;
+  private defs: CollectibleDef[];
 
   constructor(scene: THREE.Scene, opts: CollectibleSpawnerOptions = {}) {
     this.scene = scene;
     this.heightAt = opts.heightAt ?? (() => 0);
     this.respawnSeconds = opts.respawnSeconds ?? 30;
+    this.defs = opts.theme === 'jungle' ? JUNGLE_DEFS : DEFS;
 
     const count = opts.count ?? 18;
     const area = opts.area ?? 120;
@@ -117,10 +168,10 @@ export class CollectibleSpawner {
   }
 
   private spawnOne(area: number): void {
-    const total = DEFS.reduce((s, d) => s + d.weight, 0);
+    const total = this.defs.reduce((s, d) => s + d.weight, 0);
     let roll = Math.random() * total;
-    let def = DEFS[0];
-    for (const d of DEFS) {
+    let def = this.defs[0];
+    for (const d of this.defs) {
       roll -= d.weight;
       if (roll <= 0) { def = d; break; }
     }

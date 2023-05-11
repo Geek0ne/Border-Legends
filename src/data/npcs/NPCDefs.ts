@@ -89,9 +89,37 @@ export const NPC_CAMP_SMITH: NPCDef = {
   shopItems: ['small_health_potion'],
 };
 
+// ==================== 第二关：翡翠丛林 ====================
+
+export const NPC_JUNGLE_WARDEN: NPCDef = {
+  id: 'jungle_warden',
+  name: '丛林守望者',
+  icon: '/assets/icons/npc_warden.png',
+  position: { x: 2.2, y: 0, z: -2.6 },
+  dialogue: [
+    '穿过山道就是翡翠丛林，这里的雾气有毒，别久留。',
+    '毒蝎被腐化的树灵驱使，正在袭击遗迹营地。',
+    '先清掉毒蝎，再帮我采些月光花——解药快用完了。',
+  ],
+  quests: ['jg_arrive', 'jg_scorpions', 'jg_moonflower', 'jg_guard', 'jg_treant'],
+};
+
+export const NPC_JUNGLE_HERBALIST: NPCDef = {
+  id: 'jungle_herbalist',
+  name: '丛林采药人',
+  icon: '/assets/icons/npc_herbalist.png',
+  position: { x: -3.4, y: 0, z: -3.8 },
+  dialogue: [
+    '月光花只在夜里发亮，沿着遗迹的石柱找就能看到。',
+    '别靠近祭坛，那棵老树……它在呼吸。',
+  ],
+  shopItems: ['small_health_potion', 'small_mana_potion'],
+};
+
 export const ALL_NPCS: NPCDef[] = [
   NPC_CHIEF, NPC_ALCHEMIST, NPC_HUNTER, NPC_EXPLORER,
   NPC_CAMP_SCOUT, NPC_CAMP_SMITH,
+  NPC_JUNGLE_WARDEN, NPC_JUNGLE_HERBALIST,
 ];
 export const NPC_MAP: Record<string, NPCDef> = {};
 for (const npc of ALL_NPCS) NPC_MAP[npc.id] = npc;

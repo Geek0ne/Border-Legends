@@ -349,6 +349,128 @@ export const MOUNTAIN_QUEST_CHAIN: Quest[] = [
 
 export const MOUNTAIN_QUEST_CHAIN_IDS: string[] = MOUNTAIN_QUEST_CHAIN.map((q) => q.id);
 
+// ==================== 第二关：翡翠丛林任务链 ====================
+
+export const JUNGLE_QUEST_ARRIVE: Quest = {
+  id: 'jg_arrive',
+  title: '深入翡翠丛林',
+  type: QuestType.MAIN,
+  chapter: 2,
+  description: '丛林边缘的遗迹营地是第二处落脚点，先摸清周围的环境。',
+  stages: [
+    {
+      stage: QuestStage.EXPLORATION,
+      description: '抵达遗迹营地',
+      objective: { type: QuestObjectiveType.TRAVEL, locationId: 'jungle_ruins', targetCount: 1, currentCount: 0 },
+    },
+    {
+      stage: QuestStage.TALK,
+      description: '向丛林守望者报到',
+      objective: { type: QuestObjectiveType.TALK, npcId: 'jungle_warden', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(1, []),
+  rewards: makeRewards(60, 20, []),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const JUNGLE_QUEST_SCORPIONS: Quest = {
+  id: 'jg_scorpions',
+  title: '毒雾中的毒蝎',
+  type: QuestType.MAIN,
+  chapter: 2,
+  description: '丛林的毒雾让毒蝎变得暴躁，它们正盘踞在通往深处的路上。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击杀毒蝎',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'jungle_scorpion', targetCount: 4, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(3, []),
+  rewards: makeRewards(140, 50, ['small_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const JUNGLE_QUEST_MOONFLOWER: Quest = {
+  id: 'jg_moonflower',
+  title: '月光花与解药',
+  type: QuestType.MAIN,
+  chapter: 2,
+  description: '守望者需要月光花配制止毒药剂，这种花只在遗迹附近发光。',
+  stages: [
+    {
+      stage: QuestStage.COLLECTION,
+      description: '采集月光花',
+      objective: { type: QuestObjectiveType.COLLECT, itemId: 'moonflower', targetCount: 3, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(3, []),
+  rewards: makeRewards(180, 70, ['large_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const JUNGLE_QUEST_GUARD: Quest = {
+  id: 'jg_guard',
+  title: '藤甲守卫',
+  type: QuestType.MAIN,
+  chapter: 2,
+  description: '遗迹深处的藤甲守卫守护着通往树灵祭坛的入口，必须击破它。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击败藤甲守卫',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'jungle_guard', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(4, []),
+  rewards: makeRewards(260, 110, ['rare_gem']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const JUNGLE_QUEST_TREANT: Quest = {
+  id: 'jg_treant',
+  title: '苏醒的远古树灵',
+  type: QuestType.MAIN,
+  chapter: 2,
+  description: '树灵祭坛的封印松动了，远古树灵正在苏醒，终结这场腐化。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击败远古树灵',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'ancient_treant', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(5, []),
+  rewards: makeRewards(900, 500, ['knight_sword', 'rare_gem']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const JUNGLE_QUEST_CHAIN: Quest[] = [
+  JUNGLE_QUEST_ARRIVE,
+  JUNGLE_QUEST_SCORPIONS,
+  JUNGLE_QUEST_MOONFLOWER,
+  JUNGLE_QUEST_GUARD,
+  JUNGLE_QUEST_TREANT,
+];
+
+export const JUNGLE_QUEST_CHAIN_IDS: string[] = JUNGLE_QUEST_CHAIN.map((q) => q.id);
+
 // ==================== 任务汇总 ====================
 
 export const MAIN_QUESTS: Quest[] = [MAIN_QUEST_CHAPTER1_START, MAIN_QUEST_CHAPTER1_END];
@@ -360,6 +482,7 @@ export const ALL_QUESTS: Quest[] = [
   ...SIDE_QUESTS,
   ...DAILY_QUESTS,
   ...MOUNTAIN_QUEST_CHAIN,
+  ...JUNGLE_QUEST_CHAIN,
 ];
 
 export const QUEST_MAP: Record<string, Quest> = {};

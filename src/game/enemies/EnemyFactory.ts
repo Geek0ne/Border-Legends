@@ -8,6 +8,7 @@ import { EnemyDef } from '../../types';
 import {
   SKELETON_DEF, WOLF_DEF, SLIME_DEF, GHOUL_DEF,
   ELITE_SKELETON_KNIGHT_DEF, WOLF_ALPHA_DEF,
+  JUNGLE_VIPER_DEF, JUNGLE_SCORPION_DEF, JUNGLE_BAT_DEF, JUNGLE_GUARD_DEF,
 } from '../../data/enemies/EnemyDefs';
 import { EnemyManager, EnemyInstance } from './EnemyManager';
 
@@ -231,6 +232,198 @@ function buildRockGiant(): THREE.Group {
   return g;
 }
 
+// ==================== 丛林怪物 ====================
+
+/** 毒蛇：盘曲蛇身 + 三角头 */
+function buildViper(): THREE.Group {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0x3f8f4a, roughness: 0.7, flatShading: true });
+  const belly = new THREE.MeshStandardMaterial({ color: 0xa8c470, roughness: 0.8, flatShading: true });
+  let x = 0, z = 0;
+  for (let i = 0; i < 6; i++) {
+    const r = 0.26 - i * 0.025;
+    const seg = mesh(new THREE.SphereGeometry(r, 8, 6), i % 2 ? skin : belly, x, 0.22, z);
+    seg.scale.y = 0.7;
+    g.add(seg);
+    x += Math.sin(i * 1.1) * 0.26;
+    z -= 0.32;
+  }
+  const head = mesh(new THREE.SphereGeometry(0.22, 8, 6), skin, x + 0.05, 0.3, z - 0.2);
+  head.scale.set(1, 0.85, 1.35);
+  g.add(head);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.045, 6, 5), M.eyeRed, sx * 0.1, 0.36, z - 0.34));
+    const fang = mesh(new THREE.ConeGeometry(0.025, 0.12, 4), M.bone, sx * 0.06, 0.18, z - 0.4);
+    fang.rotation.x = Math.PI;
+    g.add(fang);
+  }
+  return g;
+}
+
+/** 毒蝎：扁平甲壳 + 双钳 + 尾针 */
+function buildScorpion(): THREE.Group {
+  const g = new THREE.Group();
+  const shell = new THREE.MeshStandardMaterial({ color: 0x5b3f2a, roughness: 0.6, metalness: 0.3, flatShading: true });
+  const body = mesh(new THREE.SphereGeometry(0.45, 9, 7), shell, 0, 0.3, 0);
+  body.scale.set(1, 0.55, 1.3);
+  g.add(body);
+  // 双钳
+  for (const sx of [-1, 1]) {
+    const arm = mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 5), shell, sx * 0.42, 0.3, 0.38);
+    arm.rotation.z = sx * 0.9;
+    arm.rotation.x = Math.PI / 2.4;
+    g.add(arm);
+    const claw = mesh(new THREE.ConeGeometry(0.16, 0.34, 5), shell, sx * 0.68, 0.34, 0.62);
+    claw.rotation.x = Math.PI / 2;
+    g.add(claw);
+  }
+  // 腿
+  for (const sx of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const leg = mesh(new THREE.CylinderGeometry(0.035, 0.025, 0.42, 4), shell, sx * 0.5, 0.18, -0.25 + i * 0.28);
+      leg.rotation.z = sx * 0.7;
+      g.add(leg);
+    }
+  }
+  // 尾巴（分段上翘）
+  let ty = 0.42, tz = -0.5;
+  for (let i = 0; i < 4; i++) {
+    const seg = mesh(new THREE.SphereGeometry(0.13 - i * 0.012, 7, 5), shell, 0, ty, tz);
+    g.add(seg);
+    ty += 0.22;
+    tz -= 0.04;
+  }
+  const stinger = mesh(new THREE.ConeGeometry(0.08, 0.3, 5), M.eyeRed, 0, ty + 0.12, tz);
+  stinger.rotation.x = Math.PI;
+  g.add(stinger);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.04, 6, 5), M.eyeRed, sx * 0.16, 0.42, 0.5));
+  }
+  return g;
+}
+
+/** 毒蝠：小躯体 + 薄膜翼 */
+function buildBat(): THREE.Group {
+  const g = new THREE.Group();
+  const fur = new THREE.MeshStandardMaterial({ color: 0x4a3355, roughness: 0.9, flatShading: true });
+  const wingMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4a7a, roughness: 0.85, side: THREE.DoubleSide, flatShading: true,
+  });
+  const body = mesh(new THREE.SphereGeometry(0.22, 8, 6), fur, 0, 0.7, 0);
+  body.scale.y = 1.25;
+  g.add(body);
+  const head = mesh(new THREE.SphereGeometry(0.15, 8, 6), fur, 0, 0.98, 0.06);
+  g.add(head);
+  for (const sx of [-1, 1]) {
+    const ear = mesh(new THREE.ConeGeometry(0.06, 0.16, 4), fur, sx * 0.08, 1.12, 0.04);
+    g.add(ear);
+    g.add(mesh(new THREE.SphereGeometry(0.032, 6, 5), M.eyeRed, sx * 0.06, 1.0, 0.16));
+    const wing = mesh(new THREE.ConeGeometry(0.5, 0.9, 3), wingMat, sx * 0.45, 0.78, -0.05);
+    wing.rotation.z = sx * Math.PI / 2;
+    wing.rotation.x = 0.25;
+    wing.scale.z = 0.12;
+    g.add(wing);
+  }
+  return g;
+}
+
+/** 藤甲守卫：木质盔甲的精英 */
+function buildJungleGuard(): THREE.Group {
+  const g = new THREE.Group();
+  const bark = new THREE.MeshStandardMaterial({ color: 0x4a3624, roughness: 1, flatShading: true });
+  const leaf = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.9, flatShading: true });
+  const torso = mesh(new THREE.CapsuleGeometry(0.34, 0.72, 4, 8), bark, 0, 1.25, 0);
+  g.add(torso);
+  for (let i = 0; i < 4; i++) {
+    const plate = mesh(new THREE.BoxGeometry(0.62, 0.13, 0.42), leaf, 0, 1.05 + i * 0.2, 0);
+    plate.scale.z = 0.7 + i * 0.05;
+    g.add(plate);
+  }
+  const head = mesh(new THREE.SphereGeometry(0.21, 8, 6), bark, 0, 1.95, 0.02);
+  g.add(head);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.045, 6, 5), M.eyeRed, sx * 0.08, 1.97, 0.18));
+  }
+  // 枝条手臂
+  for (const sx of [-1, 1]) {
+    const arm = mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.9, 6), bark, sx * 0.48, 1.25, 0);
+    arm.rotation.z = sx * 0.25;
+    g.add(arm);
+    const fist = mesh(new THREE.DodecahedronGeometry(0.16, 0), bark, sx * 0.62, 0.8, 0.08);
+    g.add(fist);
+    const leg = mesh(new THREE.CylinderGeometry(0.12, 0.1, 0.7, 6), bark, sx * 0.2, 0.36, 0);
+    g.add(leg);
+  }
+  g.scale.setScalar(1.2);
+  return g;
+}
+
+/** 远古树灵（丛林 Boss）：树干 + 根系 + 树冠 + 发光核心 */
+function buildAncientTreant(): THREE.Group {
+  const g = new THREE.Group();
+  const bark = new THREE.MeshStandardMaterial({ color: 0x3e2f1f, roughness: 1, flatShading: true });
+  const barkLight = new THREE.MeshStandardMaterial({ color: 0x5a4630, roughness: 1, flatShading: true });
+  const leafDark = new THREE.MeshStandardMaterial({ color: 0x1f4f2a, roughness: 0.95, flatShading: true });
+  const leafMid = new THREE.MeshStandardMaterial({ color: 0x2f7a3a, roughness: 0.9, flatShading: true });
+  const glow = new THREE.MeshStandardMaterial({
+    color: 0x9dff7a, emissive: 0x55ff33, emissiveIntensity: 1.3, roughness: 0.4,
+  });
+
+  // 根系
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const root = mesh(new THREE.ConeGeometry(0.32, 1.6, 5), bark, Math.cos(a) * 0.8, 0.55, Math.sin(a) * 0.8);
+    root.rotation.z = Math.cos(a) * 0.55;
+    root.rotation.x = Math.sin(a) * 0.55;
+    root.rotation.y = -a;
+    if (i % 2 === 0) root.material = barkLight;
+    g.add(root);
+  }
+  // 主干
+  const trunk = mesh(new THREE.CylinderGeometry(0.85, 1.35, 3.6, 9), bark, 0, 2.6, 0);
+  g.add(trunk);
+  // 树皮纹理块
+  for (let i = 0; i < 8; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const h = 1.2 + Math.random() * 2.4;
+    const chip = mesh(new THREE.BoxGeometry(0.2, 0.7, 0.12), barkLight, Math.cos(a) * 1.0, h, Math.sin(a) * 1.0);
+    chip.rotation.y = -a;
+    g.add(chip);
+  }
+  // 枝条手臂
+  for (const sx of [-1, 1]) {
+    const arm = mesh(new THREE.CylinderGeometry(0.18, 0.32, 2.4, 6), bark, sx * 1.55, 3.0, 0.1);
+    arm.rotation.z = sx * 0.75;
+    g.add(arm);
+    for (let i = 0; i < 3; i++) {
+      const twig = mesh(new THREE.CylinderGeometry(0.06, 0.1, 0.9, 4), barkLight, sx * (2.2 + i * 0.15), 3.6 + i * 0.35, 0.1);
+      twig.rotation.z = sx * (0.9 + i * 0.2);
+      g.add(twig);
+    }
+  }
+  // 树冠
+  const crown = new THREE.Group();
+  crown.position.y = 5.0;
+  const blobs: Array<[number, number, number, number]> = [
+    [0, 0.6, 0, 1.7], [-1.3, 0.2, 0.4, 1.2], [1.3, 0.3, -0.3, 1.25],
+    [0.2, 0.1, 1.1, 1.1], [-0.4, 0.2, -1.2, 1.05],
+  ];
+  for (let i = 0; i < blobs.length; i++) {
+    const [x, y, z, r] = blobs[i];
+    const blob = mesh(new THREE.SphereGeometry(r, 9, 7), i % 2 ? leafDark : leafMid, x, y, z);
+    blob.scale.y = 0.75;
+    crown.add(blob);
+  }
+  g.add(crown);
+  // 面部与核心
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.16, 8, 6), glow, sx * 0.36, 3.55, 0.92));
+  }
+  const core = mesh(new THREE.OctahedronGeometry(0.36, 0), glow, 0, 2.35, 1.05);
+  g.add(core);
+  return g;
+}
+
 /** 按定义构建怪物模型 */
 export function buildEnemyMesh(def: EnemyDef): THREE.Group {
   let g: THREE.Group;
@@ -241,6 +434,11 @@ export function buildEnemyMesh(def: EnemyDef): THREE.Group {
     case 'ghoul': g = buildGhoul(); break;
     case 'skeleton_knight': g = buildSkeletonKnight(); break;
     case 'rock_giant': g = buildRockGiant(); break;
+    case 'jungle_viper': g = buildViper(); break;
+    case 'jungle_scorpion': g = buildScorpion(); break;
+    case 'jungle_bat': g = buildBat(); break;
+    case 'jungle_guard': g = buildJungleGuard(); break;
+    case 'ancient_treant': g = buildAncientTreant(); break;
     case 'skeleton':
     default: g = buildSkeleton(); break;
   }
@@ -259,7 +457,9 @@ export function buildEnemyMesh(def: EnemyDef): THREE.Group {
 
 // ==================== 生成器 ====================
 
-const SPAWN_TABLE: Array<{ def: EnemyDef; weight: number }> = [
+export interface SpawnEntry { def: EnemyDef; weight: number }
+
+const MOUNTAIN_SPAWN_TABLE: SpawnEntry[] = [
   { def: SKELETON_DEF, weight: 30 },
   { def: WOLF_DEF, weight: 25 },
   { def: SLIME_DEF, weight: 20 },
@@ -268,11 +468,20 @@ const SPAWN_TABLE: Array<{ def: EnemyDef; weight: number }> = [
   { def: WOLF_ALPHA_DEF, weight: 3 },
 ];
 
+export const JUNGLE_SPAWN_TABLE: SpawnEntry[] = [
+  { def: JUNGLE_SCORPION_DEF, weight: 32 },
+  { def: JUNGLE_VIPER_DEF, weight: 28 },
+  { def: JUNGLE_BAT_DEF, weight: 26 },
+  { def: JUNGLE_GUARD_DEF, weight: 14 },
+];
+
 export interface SpawnerOptions {
   targetCount?: number;
   minRadius?: number;
   maxRadius?: number;
   heightAt?: (x: number, z: number) => number;
+  /** 本关刷怪表（默认山地） */
+  spawnTable?: SpawnEntry[];
 }
 
 export class EnemySpawner {
@@ -282,6 +491,7 @@ export class EnemySpawner {
   private minRadius: number;
   private maxRadius: number;
   private heightAt: ((x: number, z: number) => number) | null;
+  private spawnTable: SpawnEntry[];
   private spawnTimer: number = 0;
   private clock: number = 0;
 
@@ -292,6 +502,7 @@ export class EnemySpawner {
     this.minRadius = opts.minRadius ?? 18;
     this.maxRadius = opts.maxRadius ?? 60;
     this.heightAt = opts.heightAt ?? null;
+    this.spawnTable = opts.spawnTable ?? MOUNTAIN_SPAWN_TABLE;
   }
 
   /** 每帧：补怪 + 网格同步 + 待机动画 */
@@ -315,13 +526,14 @@ export class EnemySpawner {
   }
 
   private pickDef(): EnemyDef {
-    const total = SPAWN_TABLE.reduce((s, e) => s + e.weight, 0);
+    const table = this.spawnTable;
+    const total = table.reduce((s, e) => s + e.weight, 0);
     let roll = Math.random() * total;
-    for (const entry of SPAWN_TABLE) {
+    for (const entry of table) {
       roll -= entry.weight;
       if (roll <= 0) return entry.def;
     }
-    return SKELETON_DEF;
+    return table[0]?.def ?? SKELETON_DEF;
   }
 
   private spawnOne(playerPos: { x: number; z: number } | null): void {

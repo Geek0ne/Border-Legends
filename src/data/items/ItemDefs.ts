@@ -303,6 +303,50 @@ export const GOLD: ItemDef = {
   baseValue: 1,
 };
 
+// ==================== 丛林材料 ====================
+
+export const MOONFLOWER: ItemDef = {
+  id: 'moonflower',
+  name: '月光花',
+  type: 'material',
+  rarity: 'uncommon',
+  description: '生长在丛林遗迹旁的发光花朵，可配制止毒药剂。',
+  icon: '/assets/icons/moonflower.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 1,
+  baseValue: 12,
+};
+
+export const VENOM_GLAND: ItemDef = {
+  id: 'venom_gland',
+  name: '毒腺',
+  type: 'material',
+  rarity: 'common',
+  description: '毒蝎尾部的腺体，炼金术士会用到。',
+  icon: '/assets/icons/venom_gland.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 1,
+  baseValue: 8,
+};
+
+export const TREANT_CORE: ItemDef = {
+  id: 'treant_core',
+  name: '树灵之心',
+  type: 'material',
+  rarity: 'epic',
+  description: '远古树灵的核心，蕴含着旺盛的生命力。',
+  icon: '/assets/icons/treant_core.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 5,
+  baseValue: 300,
+};
+
 // ==================== 物品映射表 ====================
 
 export const ALL_ITEMS: ItemDef[] = [
@@ -310,6 +354,7 @@ export const ALL_ITEMS: ItemDef[] = [
   IRON_HELM, DRAGON_SCALE_ARMOR,
   SMALL_HEALTH_POTION, LARGE_HEALTH_POTION, SMALL_MANA_POTION,
   BONE_SHARD, IRON_ORE, RARE_GEM,
+  MOONFLOWER, VENOM_GLAND, TREANT_CORE,
   GOLD,
 ];
 

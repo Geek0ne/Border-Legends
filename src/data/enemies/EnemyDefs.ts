@@ -110,6 +110,76 @@ export const WOLF_ALPHA_DEF: EnemyDef = {
   },
 };
 
+// ==================== 丛林敌人 ====================
+
+export const JUNGLE_VIPER_DEF: EnemyDef = {
+  id: 'jungle_viper',
+  name: '毒蛇',
+  type: 'normal',
+  hp: 45,
+  attack: 12,
+  defense: 4,
+  speed: 6,
+  poison: 3,
+  drops: {
+    items: [
+      { itemId: 'venom_gland', chance: 0.35 },
+      { itemId: 'moonflower', chance: 0.12 },
+    ],
+  },
+};
+
+export const JUNGLE_SCORPION_DEF: EnemyDef = {
+  id: 'jungle_scorpion',
+  name: '毒蝎',
+  type: 'normal',
+  hp: 65,
+  attack: 14,
+  defense: 7,
+  speed: 4,
+  poison: 4,
+  drops: {
+    items: [
+      { itemId: 'venom_gland', chance: 0.55 },
+      { itemId: 'small_health_potion', chance: 0.2 },
+    ],
+  },
+};
+
+export const JUNGLE_BAT_DEF: EnemyDef = {
+  id: 'jungle_bat',
+  name: '毒蝠',
+  type: 'normal',
+  hp: 30,
+  attack: 9,
+  defense: 3,
+  speed: 9,
+  poison: 2,
+  drops: {
+    items: [
+      { itemId: 'small_mana_potion', chance: 0.2 },
+      { itemId: 'moonflower', chance: 0.1 },
+    ],
+  },
+};
+
+export const JUNGLE_GUARD_DEF: EnemyDef = {
+  id: 'jungle_guard',
+  name: '藤甲守卫',
+  type: 'elite',
+  hp: 220,
+  attack: 30,
+  defense: 18,
+  speed: 4,
+  drops: {
+    items: [
+      { itemId: 'rare_gem', chance: 0.25 },
+      { itemId: 'treant_core', chance: 0.15 },
+      { itemId: 'gold', chance: 1.0 },
+    ],
+  },
+};
+
 // ==================== BOSS 敌人 ====================
 
 export interface BossDef extends EnemyDef {
@@ -207,11 +277,39 @@ export const ROCK_GIANT_DEF: BossDef = {
   arenaId: 'mountain_pass',
 };
 
+/** 丛林关卡 Boss（第二关：远古树灵） */
+export const ANCIENT_TREANT_DEF: BossDef = {
+  id: 'ancient_treant',
+  name: '远古树灵',
+  type: 'boss',
+  hp: 900,
+  attack: 38,
+  defense: 22,
+  speed: 3,
+  poison: 6,
+  drops: {
+    items: [
+      { itemId: 'treant_core', chance: 1.0 },
+      { itemId: 'moonflower', chance: 0.6 },
+      { itemId: 'rare_gem', chance: 0.4 },
+    ],
+  },
+  phaseCount: 2,
+  phaseHPThresholds: [0.5],
+  specialAbilities: ['root_bind', 'spore_burst'],
+  arenaId: 'emerald_jungle',
+};
+
 export const NORMAL_ENEMIES: EnemyDef[] = [SKELETON_DEF, WOLF_DEF, SLIME_DEF, GHOUL_DEF];
 export const ELITE_ENEMIES: EnemyDef[] = [ELITE_SKELETON_KNIGHT_DEF, WOLF_ALPHA_DEF];
-export const BOSS_DEFS: BossDef[] = [ROCK_GIANT_DEF, DRAGON_DEF, DARK_LICH_DEF, WYVERN_DEF];
+export const JUNGLE_ENEMIES: EnemyDef[] = [
+  JUNGLE_VIPER_DEF, JUNGLE_SCORPION_DEF, JUNGLE_BAT_DEF, JUNGLE_GUARD_DEF,
+];
+export const BOSS_DEFS: BossDef[] = [ROCK_GIANT_DEF, ANCIENT_TREANT_DEF, DRAGON_DEF, DARK_LICH_DEF, WYVERN_DEF];
 
-export const ALL_ENEMIES: (EnemyDef | BossDef)[] = [...NORMAL_ENEMIES, ...ELITE_ENEMIES, ...BOSS_DEFS];
+export const ALL_ENEMIES: (EnemyDef | BossDef)[] = [
+  ...NORMAL_ENEMIES, ...ELITE_ENEMIES, ...BOSS_DEFS, ...JUNGLE_ENEMIES,
+];
 
 // ==================== 掉落物品映射 ====================
 
@@ -240,4 +338,7 @@ export const DROP_ITEM_MAP: Record<string, string> = {
   wyvern_wing: '飞龙翼',
   rock_core: '岩心',
   granite_shard: '花岗岩碎片',
+  moonflower: '月光花',
+  venom_gland: '毒腺',
+  treant_core: '树灵之心',
 };

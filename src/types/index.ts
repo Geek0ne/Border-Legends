@@ -49,6 +49,8 @@ export interface EnemyDef {
   speed: number;
   drops: DropTable;
   position?: { x: number; y: number; z: number };
+  /** 命中玩家时附加的毒伤（每秒），丛林敌人使用 */
+  poison?: number;
 }
 
 export interface DropTable {

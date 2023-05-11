@@ -41,6 +41,8 @@ export interface DamageMark {
   enemyIndex: number;
   amount: number;
   timestamp: number;
+  /** 附带的毒伤（每秒），0/undefined 表示无毒 */
+  poison?: number;
 }
 
 export interface EnemyManagerConfig {
@@ -141,10 +143,10 @@ export class EnemyManager {
   }
 
   /** 取走并清空敌人攻击的待结算伤害（供玩家侧扣血） */
-  public consumeAttackMarks(): Array<{ amount: number; timestamp: number }> {
-    const marks: Array<{ amount: number; timestamp: number }> = [];
+  public consumeAttackMarks(): Array<{ amount: number; timestamp: number; poison: number }> {
+    const marks: Array<{ amount: number; timestamp: number; poison: number }> = [];
     for (const list of this.damageMarks.values()) {
-      for (const m of list) marks.push({ amount: m.amount, timestamp: m.timestamp });
+      for (const m of list) marks.push({ amount: m.amount, timestamp: m.timestamp, poison: m.poison ?? 0 });
     }
     this.damageMarks.clear();
     return marks;
@@ -277,7 +279,12 @@ export class EnemyManager {
     const idx = this.enemies.indexOf(enemy);
     if (idx >= 0) {
       if (!this.damageMarks.has(idx)) this.damageMarks.set(idx, []);
-      this.damageMarks.get(idx)!.push({ enemyIndex: idx, amount: enemy.def.attack, timestamp: Date.now() });
+      this.damageMarks.get(idx)!.push({
+        enemyIndex: idx,
+        amount: enemy.def.attack,
+        poison: enemy.def.poison ?? 0,
+        timestamp: Date.now(),
+      });
     }
     this.audioEngine?.play("attack");
     this.hud.addFloatingText(enemy.def.name + " 攻击!", enemy.position.x, enemy.position.z, 0xff6600);

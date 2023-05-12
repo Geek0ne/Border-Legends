@@ -6,50 +6,39 @@
 
 import * as THREE from 'three';
 import { Scene } from './Scene';
-import { SceneConfig } from '../../types';
 import { CharacterModel, CharacterState } from '../character/CharacterModel';
 import { PlayerController } from '../character/PlayerController';
 import { GroundDetector } from '../collision/GroundDetector';
 import { buildEnvironment, EnvironmentHandle } from '../environment/EnvironmentBuilder';
-
-// 山地关卡场景配置（与 SkySystem 暖色调匹配）
-export const mountainSceneConfig: SceneConfig = {
-  id: 'mountain_pass',
-  name: '🏔️ 山地关卡',
-  unlockCondition: 'none',
-  environment: {
-    fogColor: '#b9d2e6',
-    fogDensity: 0.0045,
-    ambientLight: 0.45,
-    ambientColor: '#9ab3c8',
-    directionalLight: {
-      intensity: 1.7,
-      color: '#fff0d8',
-      position: [60, 80, 60],
-    },
-    backgroundColor: '#b9d2e6',
-  },
-  music: 'mountain',
-};
+import { getLevelDef, LevelDef, LevelId } from '../../data/levels/LevelDefs';
 
 export class DefaultScene extends Scene {
   private groundDetector: GroundDetector = new GroundDetector();
   private playerController: PlayerController | null = null;
   private groundMeshes: THREE.Mesh[] = [];
   private env: EnvironmentHandle | null = null;
+  private level: LevelDef;
 
-  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
-    super(scene, camera, mountainSceneConfig);
+  constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, levelId: LevelId = 'mountain_pass') {
+    super(scene, camera, getLevelDef(levelId).scene);
+    this.level = getLevelDef(levelId);
   }
 
   async load(): Promise<void> {
     this.setSceneConfig();
 
-    // 环境：天空 + 地形 + 远山 + 岩石 + 植被（含风场）
-    this.env = buildEnvironment(this.scene, { size: 260, seed: 1337 });
+    // 环境：天空 + 地形 + 岩石 + 植被（按关卡主题）
+    this.env = buildEnvironment(this.scene, {
+      size: 260,
+      seed: this.level.id === 'emerald_jungle' ? 4242 : 1337,
+      theme: this.level.theme,
+    });
     this.groundMeshes.push(...this.env.colliders);
 
-    this.createCollectibleMarkers();
+    // 山地关卡保留显式收集品标记（丛林使用动态采集物）
+    if (this.level.theme === 'mountain') {
+      this.createCollectibleMarkers();
+    }
 
     // 注册碰撞体到地面检测器
     this.groundDetector.setColliders(this.groundMeshes);
@@ -57,7 +46,12 @@ export class DefaultScene extends Scene {
     // 创建玩家角色
     this.setupPlayer();
 
-    console.log('[DefaultScene] 场景加载完成（环境系统 + 玩家角色）');
+    console.log(`[DefaultScene] ${this.level.name} 场景加载完成（环境系统 + 玩家角色）`);
+  }
+
+  /** 当前关卡 id */
+  public getLevelId(): LevelId {
+    return this.level.id;
   }
 
   private setSceneConfig(): void {

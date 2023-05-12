@@ -260,6 +260,22 @@ body {
   font-size: var(--font-size-sm);
 }
 
+/* ========== 关卡切换淡入遮罩 ========== */
+#level-fade {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+  z-index: 200;
+}
+
+#level-fade.active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* ========== 关卡通关面板 ========== */.level-clear-panel {
   text-align: center;
   min-width: 420px;

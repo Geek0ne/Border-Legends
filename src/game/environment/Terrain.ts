@@ -6,11 +6,41 @@
 import * as THREE from 'three';
 import { Noise2D } from './Noise';
 
+export interface TerrainPalette {
+  grassLow: string;
+  grassHigh: string;
+  rock: string;
+  dirt: string;
+  /** 设为 null 表示该主题不出现积雪 */
+  snow?: string | null;
+}
+
+export const MOUNTAIN_PALETTE: TerrainPalette = {
+  grassLow: '#3f7a3c',
+  grassHigh: '#5c9450',
+  rock: '#7d7468',
+  dirt: '#7a6a4f',
+  snow: '#e8eef2',
+};
+
+export const JUNGLE_PALETTE: TerrainPalette = {
+  grassLow: '#1d3d26',
+  grassHigh: '#2f6034',
+  rock: '#4e5142',
+  dirt: '#3d3222',
+  snow: null,
+};
+
 export class Terrain {
   public readonly mesh: THREE.Mesh;
   private noise: Noise2D;
 
-  constructor(size: number = 260, segments: number = 128, seed: number = 1337) {
+  constructor(
+    size: number = 260,
+    segments: number = 128,
+    seed: number = 1337,
+    palette: TerrainPalette = MOUNTAIN_PALETTE,
+  ) {
     this.noise = new Noise2D(seed);
 
     const geo = new THREE.PlaneGeometry(size, size, segments, segments);
@@ -28,11 +58,11 @@ export class Terrain {
     // ====== 顶点着色：草 → 岩 → 雪 ======
     const colors = new Float32Array(pos.count * 3);
     const normals = geo.attributes.normal as THREE.BufferAttribute;
-    const grassLow = new THREE.Color('#3f7a3c');
-    const grassHigh = new THREE.Color('#5c9450');
-    const rockCol = new THREE.Color('#7d7468');
-    const snowCol = new THREE.Color('#e8eef2');
-    const dirtCol = new THREE.Color('#7a6a4f');
+    const grassLow = new THREE.Color(palette.grassLow);
+    const grassHigh = new THREE.Color(palette.grassHigh);
+    const rockCol = new THREE.Color(palette.rock);
+    const snowCol = palette.snow ? new THREE.Color(palette.snow) : null;
+    const dirtCol = new THREE.Color(palette.dirt);
     const tmp = new THREE.Color();
 
     for (let i = 0; i < pos.count; i++) {
@@ -47,8 +77,10 @@ export class Terrain {
 
       // 陡坡露岩
       tmp.lerp(rockCol, THREE.MathUtils.smoothstep(slope, 0.18, 0.55));
-      // 高处积雪
-      tmp.lerp(snowCol, THREE.MathUtils.smoothstep(y, 7.5, 11));
+      // 高处积雪（丛林主题无雪）
+      if (snowCol) {
+        tmp.lerp(snowCol, THREE.MathUtils.smoothstep(y, 7.5, 11));
+      }
 
       colors[i * 3] = tmp.r;
       colors[i * 3 + 1] = tmp.g;

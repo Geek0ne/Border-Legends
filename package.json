@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "verify:m3": "esbuild scripts/verify-m3.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-m3.mjs && node .tmp/verify-m3.mjs",
+    "verify:m4": "esbuild scripts/verify-m4.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-m4.mjs && node .tmp/verify-m4.mjs",
     "preview": "vite preview",
     "lint": "eslint . --ext ts --report-unused-disable-directives --max-warnings 0",
     "electron:build": "vite build -c vite.electron.config.ts && tsc -p tsconfig.electron.json",

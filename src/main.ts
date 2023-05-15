@@ -5,6 +5,7 @@
 
 import { GameEngine } from './engine/GameEngine';
 import { CharacterSelectUI } from './ui/CharacterSelectUI';
+import { ALL_CHARACTERS } from './data/characters/CharacterDefs';
 import { CharacterDef, PlayerState, HUDState } from './types';
 
 let engine: GameEngine | null = null;
@@ -144,6 +145,11 @@ async function main() {
   
   // 确保角色选择界面显示
   characterSelectUI.show();
+
+  // 测试/预览：?autostart=1 自动选择第一个角色并开始
+  if (new URLSearchParams(window.location.search).has('autostart') && ALL_CHARACTERS.length > 0) {
+    onGameStart(ALL_CHARACTERS[0]);
+  }
 
   console.log('[Main] \u6e38\u620f\u6846\u67b6\u5df2\u521d\u59cb\u5316\u5b8c\u6210');
   console.log('[Main] \u89d2\u8272\u9009\u62e9\u754c\u9762\u5df2\u663e\u793a\u3002\u9009\u62e9\u89d2\u8272\u540e\u70b9\u51fb\u5f00\u59cb\u5192\u9669');

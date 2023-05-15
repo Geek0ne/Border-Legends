@@ -58,6 +58,10 @@ export interface WorldSaveData {
   worldEventTriggers: Record<string, boolean>;
   /** 任务链存档（阶段/目标计数/完成状态） */
   quests?: import('../../types').QuestSaveEntry[];
+  /** 按关卡隔离的任务存档 */
+  questsByLevel?: Record<string, import('../../types').QuestSaveEntry[]>;
+  /** 当前所在关卡 */
+  currentLevel?: string;
 }
 
 export interface GameSettingsSaveData {

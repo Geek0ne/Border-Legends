@@ -16,6 +16,7 @@ import { Scene } from '../game/scenes/Scene';
 import { DefaultScene } from '../game/scenes/DefaultScene';
 import { PlayerController, PlayerEvent, PlayerAttackEvent } from '../game/character/PlayerController';
 import { GameOrchestrator } from '../GameOrchestrator';
+import { LevelId, getActiveLevelId, setActiveLevelId } from '../data/levels/LevelDefs';
 import { CharacterDef } from '../types';
 
 // 攻击判定配置
@@ -78,10 +79,15 @@ export class GameEngine {
    * 初始化游戏引擎（异步加载场景）
    */
   async init(): Promise<void> {
-    // 创建默认场景
+    // 关卡：URL ?level= 优先，其次本地存储（并写回存储，刷新后保持一致）
+    const levelId: LevelId = getActiveLevelId();
+    setActiveLevelId(levelId);
+
+    // 创建当前关卡场景
     this.currentScene = new DefaultScene(
       this.renderer.getScene(),
-      this.renderer.getCamera()
+      this.renderer.getCamera(),
+      levelId,
     );
 
     // 加载场景
@@ -121,12 +127,14 @@ export class GameEngine {
     fxCanvas.height = window.innerHeight;
 
     this.fxCanvas = fxCanvas;
+    const levelId: LevelId = (this.currentScene as any)?.getLevelId?.() ?? 'mountain_pass';
     this.orchestrator = new GameOrchestrator(
       this.renderer.getRenderer(),
       this.renderer.getScene(),
       this.renderer.getCamera(),
       fxCanvas,
       (x, z) => (this.currentScene as any)?.getHeightAt?.(x, z) ?? 0,
+      levelId,
     );
     this.orchestrator.setPlayerPositionProvider(() => ({
       x: this.player.position.x,

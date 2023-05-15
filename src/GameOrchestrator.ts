@@ -7,9 +7,9 @@ import * as THREE from 'three';
 import { HUDSystem } from './game/hud/HUDSystem';
 import { FloatingTextRenderer } from './game/hud/FloatingTextRenderer';
 import { EnemyManager } from './game/enemies/EnemyManager';
-import { EnemySpawner } from './game/enemies/EnemyFactory';
+import { EnemySpawner, JUNGLE_SPAWN_TABLE } from './game/enemies/EnemyFactory';
 import { CollectibleSpawner } from './game/pickup/CollectibleSpawner';
-import { ROCK_GIANT_DEF } from './data/enemies/EnemyDefs';
+import { BOSS_DEFS } from './data/enemies/EnemyDefs';
 import { SkillManager } from './game/skills/SkillManager';
 import { SKILL_DATABASE } from './game/skills/SkillDatabase';
 import { SkillBarRenderer, SkillBarSlot } from './game/hud/SkillBarRenderer';
@@ -18,8 +18,11 @@ import {
   WorldSaveData, GameSettingsSaveData,
 } from './game/save/SaveSystem';
 import { QuestManager } from './game/quest/QuestManager';
-import { MOUNTAIN_QUEST_CHAIN_IDS } from './data/quests/QuestDefs';
-import { NPCDef, NPC_CAMP_SCOUT, NPC_CAMP_SMITH } from './data/npcs/NPCDefs';
+import { selectQuestSaveForLevel } from './game/save/QuestSaveSelection';
+import { NPCDef, NPC_MAP } from './data/npcs/NPCDefs';
+import {
+  getLevelDef, getNextLevelId, setActiveLevelId, LevelDef, LevelId,
+} from './data/levels/LevelDefs';
 import { PickupSystem } from './game/pickup/PickupSystem';
 import { SceneManager } from './game/scenes/SceneManager';
 import { InventorySystem } from './systems/InventorySystem';
@@ -83,10 +86,14 @@ export class GameOrchestrator {
   private lastInteractHint: string = '';
   private heightAt: (x: number, z: number) => number = () => 0;
 
-  /** 山地关卡地标（到达后推进 TRAVEL 类任务） */
-  private readonly travelLandmarks: Array<{ id: string; x: number; z: number; radius: number }> = [
-    { id: 'mountain_camp', x: 0, z: 0, radius: 14 },
-  ];
+  // 当前关卡
+  private level: LevelDef;
+  /** 按关卡隔离的任务存档（切关后各关进度互不覆盖） */
+  private savedQuestsByLevel: Record<string, import('./types').QuestSaveEntry[]> = {};
+  /** 中毒状态：剩余秒数与每秒伤害 */
+  private poisonRemaining: number = 0;
+  private poisonDps: number = 0;
+  private poisonAccum: number = 0;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -94,11 +101,13 @@ export class GameOrchestrator {
     camera: THREE.PerspectiveCamera,
     canvas2D: HTMLCanvasElement,
     heightAtProvider?: (x: number, z: number) => number,
+    levelId: LevelId = 'mountain_pass',
   ) {
     this.renderer = renderer;
     this.scene = scene;
     this.camera = camera;
     this.clock = new THREE.Clock();
+    this.level = getLevelDef(levelId);
 
     // 初始化子系统
     this.hud = new HUDSystem();
@@ -109,11 +118,14 @@ export class GameOrchestrator {
     // 地形高度优先使用场景提供的地形采样（避免射线打到天空/角色）
     this.heightAt = heightAtProvider ?? ((x: number, z: number) => this.sampleGroundY(x, z));
     const heightAt = this.heightAt;
-    this.enemySpawner = new EnemySpawner(this.enemyManager, this.scene, { targetCount: 12, heightAt });
-    this.collectibles = new CollectibleSpawner(this.scene, { count: 18, heightAt });
+    const spawnTable = this.level.theme === 'jungle' ? JUNGLE_SPAWN_TABLE : undefined;
+    this.enemySpawner = new EnemySpawner(this.enemyManager, this.scene, { targetCount: 12, heightAt, spawnTable });
+    this.collectibles = new CollectibleSpawner(this.scene, {
+      count: 18, heightAt, theme: this.level.theme,
+    });
 
-    // 营地 NPC（斥候 / 铁匠）
-    this.spawnCampNPCs();
+    // 本关 NPC
+    this.spawnLevelNPCs();
 
     // 技能栏（数字键 1-4 释放）
     this.skillManager.batchRegisterSkills(
@@ -189,9 +201,9 @@ export class GameOrchestrator {
     this.isRunning = true;
     this.clock.start();
 
-    // 没有读档任务时，从山地关卡任务链第一个任务开始
+    // 没有读档任务时，从当前关卡任务链第一个任务开始
     if (this.questManager.getAllQuests().length === 0) {
-      this.questManager.startChain(MOUNTAIN_QUEST_CHAIN_IDS);
+      this.questManager.startChain(this.level.questChainIds);
     }
 
     // 音频：主题 BGM + 环境音（首次用户手势后生效）
@@ -259,22 +271,24 @@ export class GameOrchestrator {
 
     const playerPos = this.getApproximatePlayerPosition();
 
-    // 到达地标 → 推进探索类任务
+    // 到达本关地标 → 推进探索类任务
     if (playerPos) {
-      for (const landmark of this.travelLandmarks) {
-        if (this.visitedLocations.has(landmark.id)) continue;
-        if (Math.hypot(playerPos.x - landmark.x, playerPos.z - landmark.z) <= landmark.radius) {
-          this.visitedLocations.add(landmark.id);
-          this.questManager.reportTravel(landmark.id);
-        }
+      const landmark = this.level.landmark;
+      if (!this.visitedLocations.has(landmark.id)
+        && Math.hypot(playerPos.x - landmark.x, playerPos.z - landmark.z) <= landmark.radius) {
+        this.visitedLocations.add(landmark.id);
+        this.questManager.reportTravel(landmark.id);
       }
     }
 
-    // 任务链推进到「讨伐岩巨人」时才在东北高地刷新 BOSS
-    if (!this.bossSpawned && this.questManager.getQuest('mt_boss')?.isActive) {
-      this.bossSpawned = true;
-      this.enemySpawner.spawnBoss(ROCK_GIANT_DEF, 42, -42);
-      this.hud.showNotification('东北高地传来震动：岩巨人苏醒了！');
+    // 任务链推进到本关 BOSS 讨伐阶段时才刷新 BOSS
+    if (!this.bossSpawned && this.questManager.getQuest(this.level.bossQuestId)?.isActive) {
+      const bossDef = BOSS_DEFS.find((b) => b.id === this.level.bossId);
+      if (bossDef) {
+        this.bossSpawned = true;
+        this.enemySpawner.spawnBoss(bossDef, this.level.bossSpawn.x, this.level.bossSpawn.z);
+        this.hud.showNotification(`远处传来震动：${bossDef.name}苏醒了！`);
+      }
     }
 
     // 敌人 AI 行为（巡逻/警戒/追击/攻击/逃跑）
@@ -293,10 +307,43 @@ export class GameOrchestrator {
       this.hud.addFloatingText(`-${mark.amount}`, playerPos?.x ?? 0, playerPos?.z ?? 0, 0xff4444);
       this.combatFeedback.addShake(0.18, 0.2);
       this.audioSystem.playSfx('hit');
+
+      // 丛林敌人的毒伤
+      if (mark.poison > 0) {
+        this.poisonRemaining = Math.max(this.poisonRemaining, 6);
+        this.poisonDps = Math.max(this.poisonDps, mark.poison);
+        this.hud.showNotification('中毒！持续损失生命');
+      }
+
       if (newHp <= 0) {
         this.hud.updateState({ hp: st.maxHp });
         this.hud.clearCombo();
         this.hud.showNotification('你被击倒了……在营地复活');
+      }
+    }
+
+    // 毒伤持续结算（按整点扣血，避免小数显示）
+    if (this.poisonRemaining > 0) {
+      this.poisonRemaining -= delta;
+      this.poisonAccum += this.poisonDps * delta;
+      if (this.poisonAccum >= 1) {
+        const dmg = Math.floor(this.poisonAccum);
+        this.poisonAccum -= dmg;
+        const st = this.hud.getState();
+        const newHp = Math.max(0, st.hp - dmg);
+        this.hud.updateState({ hp: newHp });
+        this.hud.addFloatingText(`-${dmg}`, playerPos?.x ?? 0, playerPos?.z ?? 0, 0x7cfc00);
+        if (newHp <= 0) {
+          this.hud.updateState({ hp: st.maxHp });
+          this.hud.clearCombo();
+          this.poisonRemaining = 0;
+          this.hud.showNotification('毒发倒地……在营地复活');
+        }
+      }
+      if (this.poisonRemaining <= 0) {
+        this.poisonRemaining = 0;
+        this.poisonDps = 0;
+        this.poisonAccum = 0;
       }
     }
 
@@ -408,9 +455,11 @@ export class GameOrchestrator {
 
   // ==================== NPC 与对话 ====================
 
-  /** 在山地营地生成 NPC（斥候 / 铁匠） */
-  private spawnCampNPCs(): void {
-    for (const def of [NPC_CAMP_SCOUT, NPC_CAMP_SMITH]) {
+  /** 生成本关 NPC */
+  private spawnLevelNPCs(): void {
+    for (const npcId of this.level.npcIds) {
+      const def = NPC_MAP[npcId];
+      if (!def) continue;
       const mesh = this.buildNPCMesh(def);
       const y = this.heightAt(def.position.x, def.position.z);
       mesh.position.set(def.position.x, y, def.position.z);
@@ -426,7 +475,7 @@ export class GameOrchestrator {
 
       this.npcs.push({ def, mesh, marker });
     }
-    console.log('[GameOrchestrator] 营地 NPC 已生成:', this.npcs.map((n) => n.def.name).join('/'));
+    console.log(`[GameOrchestrator] ${this.level.name} NPC 已生成:`, this.npcs.map((n) => n.def.name).join('/'));
   }
 
   /** 程序化 NPC 模型：长袍 + 头部 + 帽子 + 名牌 */
@@ -636,13 +685,16 @@ export class GameOrchestrator {
       durability: undefined,
       enchantment: 0,
     }));
+    this.savedQuestsByLevel[this.level.id] = this.questManager.saveState();
     const world: WorldSaveData = {
       enemiesDefeated: [],
       questProgress: {},
       collectiblesCollected: [],
-      unlockedAreas: ['mountain_pass'],
+      unlockedAreas: [this.level.id],
       worldEventTriggers: {},
       quests: this.questManager.saveState(),
+      questsByLevel: this.savedQuestsByLevel,
+      currentLevel: this.level.id,
     };
     const settings: GameSettingsSaveData = {
       volume: 0.8, mouseSensitivity: 1, showHealthBar: true, showManaBar: true,
@@ -668,10 +720,15 @@ export class GameOrchestrator {
       this.inventorySystem.addItem(item.itemId, item.quantity ?? 1);
     }
 
-    // 任务链进度
-    const savedQuests = data.worldState?.quests;
+    // 任务链进度（按关卡隔离；旧存档仅在关卡匹配时复用）
+    this.savedQuestsByLevel = { ...(data.worldState?.questsByLevel ?? {}) };
+    const savedQuests = selectQuestSaveForLevel(
+      this.savedQuestsByLevel,
+      this.level.id,
+      data.worldState?.quests,
+    );
     if (savedQuests && savedQuests.length > 0) {
-      this.questManager.restore(savedQuests, MOUNTAIN_QUEST_CHAIN_IDS);
+      this.questManager.restore(savedQuests, this.level.questChainIds);
     }
 
     this.hud.showNotification('存档已加载：' + p.name + ' Lv.' + p.level);
@@ -868,20 +925,29 @@ export class GameOrchestrator {
 
     this.hud.addXP(300);
     this.hud.addGold(200);
-    this.hud.showNotification('BOSS 已击败：' + bossName + '！第一关完成');
+    this.hud.showNotification(`${bossName} 已击败！${this.level.clearTitle}`);
     this.audioSystem.playSfx('death');
     this.combatFeedback.addShake(0.5, 0.5);
     this.persistGame();
 
-    const overlay = document.getElementById('level-clear');
+    const nextLevel = getNextLevelId(this.level.id);
+    const titleEl = document.getElementById('level-clear-title');
+    const subtitleEl = document.getElementById('level-clear-subtitle');
+    const descEl = document.getElementById('level-clear-desc');
+    const btnEl = document.getElementById('btn-level-clear');
     const stats = document.getElementById('level-clear-stats');
     const st = this.hud.getState();
+    if (titleEl) titleEl.textContent = `🏆 ${this.level.clearTitle}`;
+    if (subtitleEl) subtitleEl.textContent = this.level.name;
+    if (descEl) descEl.textContent = this.level.clearDesc;
+    if (btnEl) btnEl.textContent = nextLevel ? `前往${getLevelDef(nextLevel).name} →` : '继续探索';
     if (stats) {
       stats.innerHTML =
         `<div>等级 <span>Lv.${st.level}</span></div>`
         + `<div>金币 <span>${st.gold}</span></div>`
-        + `<div>完成任务 <span>${this.questManager.getCompletedCount()} / 5</span></div>`;
+        + `<div>完成任务 <span>${this.questManager.getCompletedCount()} / ${this.level.questChainIds.length}</span></div>`;
     }
+    const overlay = document.getElementById('level-clear');
     if (overlay) {
       overlay.classList.remove('hidden');
     }
@@ -891,9 +957,19 @@ export class GameOrchestrator {
     }
   }
 
-  /** 关闭通关面板，继续探索 */
+  /** 关闭通关面板；若还有下一关则带过渡切换到下一关 */
   private dismissLevelClear(): void {
     const overlay = document.getElementById('level-clear');
+    const nextLevel = getNextLevelId(this.level.id);
+    if (nextLevel) {
+      setActiveLevelId(nextLevel);
+      const fade = document.getElementById('level-fade');
+      if (fade) fade.classList.add('active');
+      window.setTimeout(() => {
+        window.location.assign(`${window.location.pathname}?level=${nextLevel}`);
+      }, 420);
+      return;
+    }
     if (overlay) overlay.classList.add('hidden');
     this.isPaused = false;
   }

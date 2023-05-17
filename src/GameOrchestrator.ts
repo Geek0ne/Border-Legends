@@ -241,6 +241,11 @@ export class GameOrchestrator {
     this.playerPositionProvider = provider;
   }
 
+  /** 同步潜行状态（降低敌人察觉范围） */
+  public setPlayerStealth(stealth: boolean): void {
+    this.enemyManager.setPlayerStealth(stealth);
+  }
+
   /**
    * 由引擎主循环调用的单帧更新
    */

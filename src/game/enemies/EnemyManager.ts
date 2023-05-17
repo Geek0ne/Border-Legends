@@ -72,6 +72,8 @@ export class EnemyManager {
   private damageMarks: Map<number, DamageMark[]> = new Map();
   private onEnemyDeath?: (enemy: EnemyInstance, drops: any[]) => void;
   private onEnemySpawn?: (enemy: EnemyInstance) => void;
+  /** 玩家是否处于潜行状态（降低敌人察觉范围） */
+  private playerStealth: boolean = false;
 
   constructor(hud: HUDSystem, config?: EnemyManagerConfig) {
     this.hud = hud;
@@ -80,6 +82,11 @@ export class EnemyManager {
 
   public setEffectManager(em: EffectManager): void { this.effectManager = em; }
   public setAudioEngine(audio: AudioEngine): void { this.audioEngine = audio; }
+  /** 潜行时敌人察觉范围减半 */
+  public setPlayerStealth(stealth: boolean): void { this.playerStealth = stealth; }
+  private effectiveDetectionRange(ai: EnemyAIStateData): number {
+    return ai.detectionRange * (this.playerStealth ? 0.5 : 1);
+  }
   public setOnEnemyDeath(cb: (enemy: EnemyInstance, drops: any[]) => void): void { this.onEnemyDeath = cb; }
   public setOnEnemySpawn(cb: (enemy: EnemyInstance) => void): void { this.onEnemySpawn = cb; }
 
@@ -202,7 +209,7 @@ export class EnemyManager {
 
   private handleIdle(enemy: EnemyInstance, _delta: number, dist: number, playerPos: {x:number;z:number}, hpRatio: number): void {
     const ai = enemy.ai;
-    if (dist <= ai.detectionRange && !ai.isAggro && Math.random() < ai.aggression * 0.02) {
+    if (dist <= this.effectiveDetectionRange(ai) && !ai.isAggro && Math.random() < ai.aggression * 0.02) {
       ai.state = "chase"; ai.targetId = "player";
       ai.lastSeenPlayer = { x: playerPos.x, z: playerPos.z };
       ai.isAggro = true; this.notifyAlert(enemy); return;
@@ -228,7 +235,7 @@ export class EnemyManager {
     enemy.position.x += ((tgt.x - enemy.position.x) / d) * s * delta;
     enemy.position.z += ((tgt.z - enemy.position.z) / d) * s * delta;
     if (enemy.mesh) enemy.mesh.rotation.y = Math.atan2(tgt.x - enemy.position.x, tgt.z - enemy.position.z);
-    if (dist <= ai.detectionRange && !ai.isAggro && Math.random() < ai.aggression * 0.02) {
+    if (dist <= this.effectiveDetectionRange(ai) && !ai.isAggro && Math.random() < ai.aggression * 0.02) {
       ai.state = "chase"; ai.targetId = "player";
       ai.lastSeenPlayer = { x: playerPos.x, z: playerPos.z };
       ai.isAggro = true; this.notifyAlert(enemy); return;

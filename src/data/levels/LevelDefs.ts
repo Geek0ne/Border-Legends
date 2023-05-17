@@ -28,6 +28,8 @@ export interface LevelDef {
   bossSpawn: { x: number; z: number };
   /** 本关 NPC */
   npcIds: string[];
+  /** 可攀爬的藤蔓岩壁（baseY 由场景地形高度计算） */
+  climbZones: Array<{ x: number; z: number; radius: number; height: number }>;
   /** 通关面板文案 */
   clearTitle: string;
   clearDesc: string;
@@ -64,6 +66,7 @@ export const MOUNTAIN_LEVEL: LevelDef = {
   bossQuestId: 'mt_boss',
   bossSpawn: { x: 42, z: -42 },
   npcIds: ['camp_scout', 'camp_smith'],
+  climbZones: [],
   clearTitle: '第一关完成',
   clearDesc: '岩巨人倒下，山道重新归于平静。边境的商队可以再次通行了。',
 };
@@ -99,6 +102,11 @@ export const JUNGLE_LEVEL: LevelDef = {
   bossQuestId: 'jg_treant',
   bossSpawn: { x: -40, z: -34 },
   npcIds: ['jungle_warden', 'jungle_herbalist'],
+  climbZones: [
+    { x: 18, z: 4, radius: 2.8, height: 5.5 },
+    { x: -20, z: 12, radius: 2.8, height: 6 },
+    { x: 8, z: -22, radius: 2.6, height: 5 },
+  ],
   clearTitle: '第二关完成',
   clearDesc: '远古树灵停止了呼吸，腐化的雾气散去。丛林深处，城市的轮廓若隐若现。',
 };

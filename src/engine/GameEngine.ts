@@ -98,6 +98,7 @@ export class GameEngine {
     if (character) {
       const sceneController = (this.currentScene as any)?.getPlayerController?.() as PlayerController | null;
       this.playerController = sceneController ?? new PlayerController(character);
+      this.playerController.setClimbZones((this.currentScene as any)?.getClimbZones?.() ?? []);
 
       // ===== v1.2: 订阅玩家攻击事件 =====
       this.playerController.addEventListener(this.onPlayerEvent);
@@ -221,6 +222,7 @@ export class GameEngine {
 
     // 6. 玩法层（敌人 AI / 任务进度 / 战斗反馈 / 2D 叠加层）
     if (this.orchestrator && this.gameplayStarted) {
+      this.orchestrator.setPlayerStealth(this.playerController?.getIsSneaking() ?? false);
       this.orchestrator.update(Math.min(delta, 0.1));
       this.orchestrator.renderOverlay();
     }

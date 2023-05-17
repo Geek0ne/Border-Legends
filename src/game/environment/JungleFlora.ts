@@ -122,8 +122,74 @@ function buildRuin(): THREE.Group {
 }
 
 /**
- * 散布丛林植被
+ * 在指定位置生成可攀爬的藤蔓岩壁（岩石柱 + 垂藤 + 顶部平台 + 攀爬标记）
  */
+export function createVineClimbSpots(
+  scene: THREE.Scene,
+  spots: Array<{ x: number; z: number; radius: number; height: number }>,
+  heightAt: (x: number, z: number) => number,
+): void {
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x5a5142, roughness: 1, flatShading: true });
+  const rockDark = new THREE.MeshStandardMaterial({ color: 0x433b30, roughness: 1, flatShading: true });
+  const vineMat = new THREE.MeshStandardMaterial({ color: 0x2f6b34, roughness: 0.95, flatShading: true });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8a45, roughness: 0.9, flatShading: true });
+  const markerMat = new THREE.MeshStandardMaterial({
+    color: 0xd8ff9a, emissive: 0x88ff44, emissiveIntensity: 1.1, roughness: 0.4,
+  });
+
+  for (const spot of spots) {
+    const baseY = heightAt(spot.x, spot.z);
+    const g = new THREE.Group();
+
+    // 岩柱
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.1, 1.55, spot.height + 1.0, 8),
+      rockMat,
+    );
+    pillar.position.y = (spot.height + 1.0) / 2;
+    pillar.castShadow = true;
+    pillar.receiveShadow = true;
+    g.add(pillar);
+
+    // 顶部平台
+    const ledge = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 1.15, 0.45, 8), rockDark);
+    ledge.position.y = spot.height + 0.2;
+    ledge.castShadow = true;
+    ledge.receiveShadow = true;
+    g.add(ledge);
+    // 平台上的一圈苔藓
+    const mossRing = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.12, 5, 12), leafMat);
+    mossRing.rotation.x = Math.PI / 2;
+    mossRing.position.y = spot.height + 0.45;
+    g.add(mossRing);
+
+    // 垂挂藤蔓（朝向 +Z 一面）
+    for (let i = 0; i < 5; i++) {
+      const vineHeight = spot.height * (0.7 + Math.random() * 0.25);
+      const vine = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.05, 0.035, vineHeight, 4),
+        vineMat,
+      );
+      vine.position.set(-0.7 + i * 0.35, spot.height - vineHeight / 2, 1.2 + Math.random() * 0.1);
+      vine.rotation.z = (i - 2) * 0.02;
+      g.add(vine);
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.12, 5, 4), leafMat);
+      leaf.position.set(vine.position.x, spot.height - vineHeight + 0.1, vine.position.z);
+      leaf.scale.y = 0.5;
+      g.add(leaf);
+    }
+
+    // 攀爬提示光点
+    const marker = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), markerMat);
+    marker.position.set(0, 1.3, 1.45);
+    g.add(marker);
+
+    g.position.set(spot.x, baseY, spot.z);
+    scene.add(g);
+  }
+}
+
+/** 散布丛林植被 */
 export function scatterJungleFlora(
   scene: THREE.Scene,
   heightAt: (x: number, z: number) => number,

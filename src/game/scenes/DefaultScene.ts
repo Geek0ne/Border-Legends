@@ -10,6 +10,8 @@ import { CharacterModel, CharacterState } from '../character/CharacterModel';
 import { PlayerController } from '../character/PlayerController';
 import { GroundDetector } from '../collision/GroundDetector';
 import { buildEnvironment, EnvironmentHandle } from '../environment/EnvironmentBuilder';
+import { createVineClimbSpots } from '../environment/JungleFlora';
+import { ClimbZone } from '../character/PlayerController';
 import { getLevelDef, LevelDef, LevelId } from '../../data/levels/LevelDefs';
 
 export class DefaultScene extends Scene {
@@ -38,6 +40,10 @@ export class DefaultScene extends Scene {
     // 山地关卡保留显式收集品标记（丛林使用动态采集物）
     if (this.level.theme === 'mountain') {
       this.createCollectibleMarkers();
+    } else if (this.level.climbZones.length > 0) {
+      // 丛林：藤蔓攀爬点
+      createVineClimbSpots(this.scene, this.level.climbZones, (x, z) => this.env!.heightAt(x, z));
+      console.log(`[DefaultScene] 攀爬藤蔓 ${this.level.climbZones.length} 处`);
     }
 
     // 注册碰撞体到地面检测器
@@ -52,6 +58,15 @@ export class DefaultScene extends Scene {
   /** 当前关卡 id */
   public getLevelId(): LevelId {
     return this.level.id;
+  }
+
+  /** 本关可攀爬区域（按地形高度计算底座） */
+  public getClimbZones(): ClimbZone[] {
+    if (!this.env) return [];
+    return this.level.climbZones.map((zone) => ({
+      ...zone,
+      baseY: this.env!.heightAt(zone.x, zone.z),
+    }));
   }
 
   private setSceneConfig(): void {

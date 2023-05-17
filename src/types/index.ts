@@ -239,6 +239,8 @@ export interface InputState {
   attack: boolean;
   interact: boolean;
   menu: boolean;
+  /** 潜行（Ctrl） */
+  sneak?: boolean;
 }
 
 // ==================== 存档 ====================

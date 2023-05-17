@@ -14,6 +14,7 @@ export enum CharacterState {
   FALL = 'fall',
   ROLL = 'roll',
   ATTACK = 'attack',
+  CLIMB = 'climb',
   HIT = 'hit',
   DEAD = 'dead',
 }
@@ -362,6 +363,9 @@ export class CharacterModel {
       case CharacterState.ATTACK:
         this.updateAttack(delta);
         break;
+      case CharacterState.CLIMB:
+        this.updateClimbPose(delta);
+        break;
       case CharacterState.HIT:
       case CharacterState.DEAD:
         break;
@@ -438,6 +442,17 @@ export class CharacterModel {
     this.limbs.rightArm.rotation.z = swingAngle * 0.5;
     this.limbs.leftArm.rotation.x = -0.3;
     this.root.rotation.y = THREE.MathUtils.lerp(this.root.rotation.y, this.targetYaw, 0.2);
+  }
+
+  /** 攀爬姿态：双臂上举交替，双腿蹬踏 */
+  private updateClimbPose(_dt: number): void {
+    const swing = Math.sin(this.stateTime * 6) * 0.55;
+    this.limbs.leftArm.rotation.x = -1.9 + swing;
+    this.limbs.rightArm.rotation.x = -1.9 - swing;
+    this.limbs.leftLeg.rotation.x = 0.45 - swing * 0.5;
+    this.limbs.rightLeg.rotation.x = 0.45 + swing * 0.5;
+    this.body.position.y = 0.9;
+    this.head.position.y = 1.6;
   }
 
   public setTargetYaw(yaw: number): void {

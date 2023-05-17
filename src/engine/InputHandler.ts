@@ -24,6 +24,7 @@ export class InputHandler {
     attack: false,
     interact: false,
     menu: false,
+    sneak: false,
   };
 
   constructor() {
@@ -92,6 +93,7 @@ export class InputHandler {
     this.state.attack = (this.mouse.buttons & 1) !== 0;
     this.state.interact = this.keys.has('KeyE');
     this.state.menu = this.keys.has('Escape') || this.keys.has('Tab');
+    this.state.sneak = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
   }
 
   public getState(): InputState {

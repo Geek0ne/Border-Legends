@@ -47,6 +47,15 @@ export type PlayerEvent = PlayerAttackEvent | PlayerHitEvent | PlayerDeathEvent 
 
 export type PlayerEventListener = (event: PlayerEvent) => void;
 
+/** 可攀爬区域（藤蔓/岩壁） */
+export interface ClimbZone {
+  x: number;
+  z: number;
+  radius: number;
+  baseY: number;
+  height: number;
+}
+
 export class PlayerController {
   private character: CharacterModel;
   private physics: PlayerPhysics;
@@ -68,6 +77,15 @@ export class PlayerController {
 
   // 翻滚状态
   private rollTimer: number = 0;
+
+  // 攀爬状态
+  private climbZones: ClimbZone[] = [];
+  private isClimbing: boolean = false;
+  private climbZone: ClimbZone | null = null;
+  private climbSpeed: number = 2.4;
+
+  // 潜行状态
+  private _isSneaking: boolean = false;
 
   // ===== 事件系统 =====
   private listeners: PlayerEventListener[] = [];
@@ -122,12 +140,82 @@ export class PlayerController {
    */
   public update(delta: number, cameraForward: THREE.Vector3, cameraRight: THREE.Vector3): void {
     this.character.update(delta);
-    this.updateMovement(delta, cameraForward, cameraRight);
-    this.updatePhysics(delta);
-    this.updateRoll(delta);
-    this.updateAttack(delta);
+    this.updateClimb(delta);
+    if (!this.isClimbing) {
+      this.updateMovement(delta, cameraForward, cameraRight);
+      this.updatePhysics(delta);
+      this.updateRoll(delta);
+      this.updateAttack(delta);
+    } else {
+      // 攀爬时停止水平移动与攻击
+      this._isSprinting = false;
+      this._isSneaking = false;
+    }
     this.syncCharacter();
     this.updateStateExpose();
+  }
+
+  // ==================== 攀爬 ====================
+
+  /** 设置本关可攀爬区域（藤蔓岩壁） */
+  public setClimbZones(zones: ClimbZone[]): void {
+    this.climbZones = zones;
+  }
+
+  public getIsClimbing(): boolean { return this.isClimbing; }
+
+  private findClimbZone(pos: THREE.Vector3): ClimbZone | null {
+    for (const zone of this.climbZones) {
+      if (Math.hypot(pos.x - zone.x, pos.z - zone.z) > zone.radius) continue;
+      const topY = zone.baseY + zone.height;
+      // 只在墙面高度范围内可攀附
+      if (pos.y < zone.baseY - 1 || pos.y > topY - 0.2) continue;
+      return zone;
+    }
+    return null;
+  }
+
+  private updateClimb(delta: number): void {
+    const pos = this.character.getPosition();
+
+    if (!this.isClimbing) {
+      // 靠近藤蔓并按下跳跃键 → 攀附
+      if (this.currentInput.jump && this.physics.isGrounded) {
+        const zone = this.findClimbZone(pos);
+        if (zone) {
+          this.isClimbing = true;
+          this.climbZone = zone;
+          this.physics.velocity.set(0, 0, 0);
+          this.physics.isGrounded = false;
+          this.character.setState(CharacterState.CLIMB);
+          this.character.resetStateTime();
+        }
+      }
+      return;
+    }
+
+    const zone = this.climbZone;
+    if (!zone || !this.currentInput.jump) {
+      // 松开按键或离开区域 → 下落
+      this.isClimbing = false;
+      this.climbZone = null;
+      this.physics.isGrounded = false;
+      this.character.setState(CharacterState.FALL);
+      return;
+    }
+
+    const topY = zone.baseY + zone.height;
+    pos.y = Math.min(topY + 0.05, pos.y + this.climbSpeed * delta);
+    this.physics.velocity.set(0, 0, 0);
+
+    if (pos.y >= topY) {
+      // 到达顶部：站上平台
+      this.isClimbing = false;
+      this.climbZone = null;
+      this.physics.isGrounded = true;
+      this.physics.velocity.set(0, 0, 0);
+      this.character.setState(CharacterState.IDLE);
+    }
   }
 
   public setInput(input: InputState): void {
@@ -184,7 +272,9 @@ export class PlayerController {
 
     // 决定移动状态
     const isMoving = moveLength > 0;
-    this._isSprinting = this.currentInput.sprint && this.physics.isGrounded && isMoving;
+    const sneaking = !!this.currentInput.sneak && this.physics.isGrounded;
+    this._isSneaking = sneaking && isMoving;
+    this._isSprinting = this.currentInput.sprint && this.physics.isGrounded && isMoving && !sneaking;
 
     let speed: number;
     let newState: CharacterState;
@@ -192,6 +282,10 @@ export class PlayerController {
     if (this.physics.isRolling) {
       speed = this.rollSpeed;
       newState = CharacterState.ROLL;
+    } else if (this._isSneaking) {
+      // 潜行：速度大幅降低
+      speed = this.walkSpeed * 0.45;
+      newState = CharacterState.WALK;
     } else if (this._isSprinting) {
       speed = this.sprintSpeed;
       newState = CharacterState.SPRINT;
@@ -355,6 +449,7 @@ export class PlayerController {
   // ===== 暴露用 getter =====
   public getIsRolling(): boolean { return this._isRolling; }
   public getIsSprinting(): boolean { return this._isSprinting; }
+  public getIsSneaking(): boolean { return this._isSneaking; }
   public getIsGrounded(): boolean { return this._isGrounded; }
   public getIsJumping(): boolean { return this._isJumping; }
 

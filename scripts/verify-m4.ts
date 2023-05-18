@@ -13,6 +13,9 @@
 import { QuestManager } from '../src/game/quest/QuestManager';
 import { JUNGLE_QUEST_CHAIN_IDS } from '../src/data/quests/QuestDefs';
 import { selectQuestSaveForLevel } from '../src/game/save/QuestSaveSelection';
+import { PlayerController } from '../src/game/character/PlayerController';
+import * as THREE from 'three';
+import type { InputState } from '../src/types';
 import type { HUDSystem } from '../src/game/hud/HUDSystem';
 import type { InventorySystem } from '../src/systems/InventorySystem';
 
@@ -129,6 +132,86 @@ midRestored.restore(midSaved, JUNGLE_QUEST_CHAIN_IDS);
 const midQuest = midRestored.getQuest('jg_scorpions')!;
 check('读档保留毒蝎 1/4 进度', midQuest.stages[0].objective.currentCount === 1, String(midQuest.stages[0].objective.currentCount));
 check('读档保留当前任务 jg_scorpions', midRestored.getActiveQuests().map((q) => q.id).join(',') === 'jg_scorpions');
+
+// ===== 7. 攀爬 / 潜行机制 =====
+section('攀爬 / 潜行机制');
+
+function makeCharacter(): { obj: any; pos: THREE.Vector3 } {
+  const pos = new THREE.Vector3(0, 0, 0);
+  const root = { rotation: { y: 0 } };
+  let state = 'idle';
+  let yaw = 0;
+  const obj = {
+    getPosition: () => pos,
+    getRoot: () => root,
+    getCollisionHeight: () => 1.8,
+    setTargetYaw: (y: number) => { yaw = y; },
+    getTargetYaw: () => yaw,
+    setState: (s: string) => { state = s; },
+    getState: () => state,
+    update: () => undefined,
+    resetStateTime: () => undefined,
+  };
+  return { obj, pos };
+}
+
+const baseInput = (): InputState => ({
+  forward: false, backward: false, left: false, right: false,
+  sprint: false, jump: false, attack: false, interact: false, menu: false, sneak: false,
+});
+const fwd = new THREE.Vector3(0, 0, -1);
+const right = new THREE.Vector3(1, 0, 0);
+
+{
+  // 攀爬：靠近藤蔓按住空格上升到顶部
+  const { obj, pos } = makeCharacter();
+  const pc = new PlayerController(obj);
+  pc.setClimbZones([{ x: 0, z: 0, radius: 3, baseY: 0, height: 4 }]);
+  let maxY = 0;
+  const climbInput = { ...baseInput(), jump: true };
+  for (let i = 0; i < 130; i++) {
+    pc.setInput(climbInput);
+    pc.update(1 / 60, fwd, right);
+    maxY = Math.max(maxY, pos.y);
+  }
+  check('按住空格可攀爬到顶部', maxY >= 3.9, `maxY=${maxY.toFixed(2)}`);
+  check('到达顶部后退出攀爬', !pc.getIsClimbing());
+}
+
+{
+  // 攀爬：中途松开空格会下落
+  const { obj, pos } = makeCharacter();
+  const pc = new PlayerController(obj);
+  pc.setClimbZones([{ x: 0, z: 0, radius: 3, baseY: 0, height: 6 }]);
+  for (let i = 0; i < 20; i++) {
+    pc.setInput({ ...baseInput(), jump: true });
+    pc.update(1 / 60, fwd, right);
+  }
+  const climbingMid = pc.getIsClimbing();
+  const yMid = pos.y;
+  for (let i = 0; i < 15; i++) {
+    pc.setInput(baseInput());
+    pc.update(1 / 60, fwd, right);
+  }
+  check('攀爬中途处于攀爬状态', climbingMid && yMid > 0.3, `climbing=${climbingMid}, y=${yMid.toFixed(2)}`);
+  check('松开空格后退出攀爬并下落', !pc.getIsClimbing() && pos.y < yMid);
+}
+
+{
+  // 潜行：同样帧数下位移明显小于正常行走
+  const runDistance = (sneak: boolean): number => {
+    const { obj, pos } = makeCharacter();
+    const pc = new PlayerController(obj);
+    for (let i = 0; i < 60; i++) {
+      pc.setInput({ ...baseInput(), forward: true, sneak });
+      pc.update(1 / 60, fwd, right);
+    }
+    return Math.abs(pos.z);
+  };
+  const normal = runDistance(false);
+  const sneak = runDistance(true);
+  check('潜行位移明显小于正常行走', sneak < normal * 0.6, `normal=${normal.toFixed(2)}, sneak=${sneak.toFixed(2)}`);
+}
 
 // ===== 8. 跨关卡存档隔离 =====
 section('跨关卡存档隔离');

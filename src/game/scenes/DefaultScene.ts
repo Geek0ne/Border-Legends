@@ -10,8 +10,8 @@ import { CharacterModel, CharacterState } from '../character/CharacterModel';
 import { PlayerController } from '../character/PlayerController';
 import { GroundDetector } from '../collision/GroundDetector';
 import { buildEnvironment, EnvironmentHandle } from '../environment/EnvironmentBuilder';
-import { createVineClimbSpots } from '../environment/JungleFlora';
-import { ClimbZone } from '../character/PlayerController';
+import { createVineClimbSpots, createSwampPools, createWaterfalls, JungleWaterHandle } from '../environment/JungleFlora';
+import { ClimbZone, SlowZone } from '../character/PlayerController';
 import { getLevelDef, LevelDef, LevelId } from '../../data/levels/LevelDefs';
 
 export class DefaultScene extends Scene {
@@ -19,6 +19,7 @@ export class DefaultScene extends Scene {
   private playerController: PlayerController | null = null;
   private groundMeshes: THREE.Mesh[] = [];
   private env: EnvironmentHandle | null = null;
+  private water: JungleWaterHandle | null = null;
   private level: LevelDef;
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, levelId: LevelId = 'mountain_pass') {
@@ -46,6 +47,20 @@ export class DefaultScene extends Scene {
       console.log(`[DefaultScene] 攀爬藤蔓 ${this.level.climbZones.length} 处`);
     }
 
+    if (this.level.theme === 'jungle') {
+      // 丛林水域：沼泽与瀑布
+      const heightAt = (x: number, z: number) => this.env!.heightAt(x, z);
+      const swamps = createSwampPools(this.scene, this.level.swamps, heightAt);
+      const falls = createWaterfalls(this.scene, this.level.waterfalls, heightAt);
+      this.water = {
+        update: (delta: number) => {
+          swamps.update(delta);
+          falls.update(delta);
+        },
+      };
+      console.log(`[DefaultScene] 沼泽 ${this.level.swamps.length} 处 / 瀑布 ${this.level.waterfalls.length} 处`);
+    }
+
     // 注册碰撞体到地面检测器
     this.groundDetector.setColliders(this.groundMeshes);
 
@@ -66,6 +81,13 @@ export class DefaultScene extends Scene {
     return this.level.climbZones.map((zone) => ({
       ...zone,
       baseY: this.env!.heightAt(zone.x, zone.z),
+    }));
+  }
+
+  /** 本关减速区域（沼泽） */
+  public getSlowZones(): SlowZone[] {
+    return this.level.swamps.map((s) => ({
+      x: s.x, z: s.z, radius: s.radius, factor: 0.55,
     }));
   }
 
@@ -202,6 +224,8 @@ export class DefaultScene extends Scene {
   update(delta: number): void {
     // 环境动画（云层漂移 + 草地风场）
     this.env?.update(delta);
+    // 沼泽/瀑布动画
+    this.water?.update(delta);
 
     // 收集品标记上下浮动动画
     const time = this.clock.getElapsedTime() || 0;

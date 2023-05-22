@@ -189,6 +189,158 @@ export function createVineClimbSpots(
   }
 }
 
+export interface JungleWaterHandle {
+  update(delta: number): void;
+}
+
+/** 沼泽水洼：暗色水面 + 芦苇 */
+export function createSwampPools(
+  scene: THREE.Scene,
+  swamps: Array<{ x: number; z: number; radius: number }>,
+  heightAt: (x: number, z: number) => number,
+): JungleWaterHandle {
+  const pools: THREE.Mesh[] = [];
+  const reedMat = new THREE.MeshStandardMaterial({ color: 0x4a6b32, roughness: 1, flatShading: true });
+
+  for (const swamp of swamps) {
+    const y = heightAt(swamp.x, swamp.z) + 0.06;
+    const waterMat = new THREE.MeshStandardMaterial({
+      color: 0x223d30, transparent: true, opacity: 0.8, roughness: 0.25, metalness: 0.15,
+    });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(swamp.radius, 28), waterMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.set(swamp.x, y, swamp.z);
+    disc.receiveShadow = true;
+    scene.add(disc);
+    pools.push(disc);
+
+    // 芦苇
+    const reeds = 14;
+    for (let i = 0; i < reeds; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const r = swamp.radius * (0.72 + Math.random() * 0.3);
+      const reedHeight = 1.0 + Math.random() * 0.9;
+      const reed = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.03, 0.05, reedHeight, 4),
+        reedMat,
+      );
+      reed.position.set(
+        swamp.x + Math.cos(angle) * r,
+        heightAt(swamp.x + Math.cos(angle) * r, swamp.z + Math.sin(angle) * r) + reedHeight / 2,
+        swamp.z + Math.sin(angle) * r,
+      );
+      reed.rotation.z = (Math.random() - 0.5) * 0.18;
+      scene.add(reed);
+    }
+  }
+
+  let time = 0;
+  return {
+    update(delta: number): void {
+      time += delta;
+      for (const pool of pools) {
+        const mat = pool.material as THREE.MeshStandardMaterial;
+        mat.opacity = 0.76 + Math.sin(time * 1.3) * 0.04;
+      }
+    },
+  };
+}
+
+/** 瀑布：岩石台 + 滚动水幕 + 底部水潭与水花 */
+export function createWaterfalls(
+  scene: THREE.Scene,
+  waterfalls: Array<{ x: number; z: number; height: number; width: number }>,
+  heightAt: (x: number, z: number) => number,
+): JungleWaterHandle {
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x4a4436, roughness: 1, flatShading: true });
+  const poolMat = new THREE.MeshStandardMaterial({
+    color: 0x2f5a4a, transparent: true, opacity: 0.82, roughness: 0.2, metalness: 0.1,
+  });
+  const splashMat = new THREE.MeshBasicMaterial({
+    color: 0xdff6ff, transparent: true, opacity: 0.55, side: THREE.DoubleSide,
+  });
+  const textures: THREE.Texture[] = [];
+  const splashes: THREE.Mesh[] = [];
+
+  for (const fall of waterfalls) {
+    const baseY = heightAt(fall.x, fall.z);
+
+    // 后方岩壁
+    const cliff = new THREE.Mesh(
+      new THREE.BoxGeometry(fall.width + 1.8, fall.height + 1, 1.6),
+      rockMat,
+    );
+    cliff.position.set(fall.x, baseY + (fall.height + 1) / 2, fall.z - 1.0);
+    cliff.castShadow = true;
+    cliff.receiveShadow = true;
+    scene.add(cliff);
+
+    // 水幕纹理（竖向流线）
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createLinearGradient(0, 0, 0, 256);
+      grad.addColorStop(0, 'rgba(225,248,255,0.9)');
+      grad.addColorStop(0.5, 'rgba(178,224,244,0.6)');
+      grad.addColorStop(1, 'rgba(235,252,255,0.92)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 256);
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = '#ffffff';
+      for (let i = 0; i < 18; i++) {
+        ctx.fillRect(Math.random() * 64, 0, 1 + Math.random() * 2, 256);
+      }
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1.4, 1.2);
+    textures.push(texture);
+
+    const mat = new THREE.MeshBasicMaterial({
+      map: texture, transparent: true, opacity: 0.85,
+      side: THREE.DoubleSide, depthWrite: false,
+    });
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(fall.width, fall.height), mat);
+    sheet.position.set(fall.x, baseY + fall.height / 2, fall.z + 0.1);
+    scene.add(sheet);
+
+    // 顶部溢流口
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(fall.width + 2, 0.7, 2.4), rockMat);
+    lip.position.set(fall.x, baseY + fall.height, fall.z - 0.5);
+    scene.add(lip);
+
+    // 底部水潭
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(fall.width * 1.15, 24), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(fall.x, baseY + 0.08, fall.z + 0.8);
+    scene.add(pool);
+
+    // 水花
+    const splash = new THREE.Mesh(new THREE.TorusGeometry(fall.width * 0.55, 0.08, 5, 18), splashMat);
+    splash.rotation.x = Math.PI / 2;
+    splash.position.set(fall.x, baseY + 0.16, fall.z + 0.8);
+    scene.add(splash);
+    splashes.push(splash);
+  }
+
+  let time = 0;
+  return {
+    update(delta: number): void {
+      time += delta;
+      for (const tex of textures) {
+        tex.offset.y -= delta * 0.9;
+      }
+      for (let i = 0; i < splashes.length; i++) {
+        const s = 1 + Math.sin(time * 4 + i) * 0.06;
+        splashes[i].scale.set(s, s, s);
+      }
+    },
+  };
+}
+
 /** 散布丛林植被 */
 export function scatterJungleFlora(
   scene: THREE.Scene,

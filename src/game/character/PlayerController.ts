@@ -56,6 +56,14 @@ export interface ClimbZone {
   height: number;
 }
 
+/** 减速区域（沼泽等） */
+export interface SlowZone {
+  x: number;
+  z: number;
+  radius: number;
+  factor: number;
+}
+
 export class PlayerController {
   private character: CharacterModel;
   private physics: PlayerPhysics;
@@ -86,6 +94,9 @@ export class PlayerController {
 
   // 潜行状态
   private _isSneaking: boolean = false;
+
+  // 减速区域（沼泽）
+  private slowZones: SlowZone[] = [];
 
   // ===== 事件系统 =====
   private listeners: PlayerEventListener[] = [];
@@ -160,6 +171,21 @@ export class PlayerController {
   /** 设置本关可攀爬区域（藤蔓岩壁） */
   public setClimbZones(zones: ClimbZone[]): void {
     this.climbZones = zones;
+  }
+
+  /** 设置本关减速区域（沼泽） */
+  public setSlowZones(zones: SlowZone[]): void {
+    this.slowZones = zones;
+  }
+
+  private slowFactorAt(pos: THREE.Vector3): number {
+    let factor = 1;
+    for (const zone of this.slowZones) {
+      if (Math.hypot(pos.x - zone.x, pos.z - zone.z) <= zone.radius) {
+        factor = Math.min(factor, zone.factor);
+      }
+    }
+    return factor;
   }
 
   public getIsClimbing(): boolean { return this.isClimbing; }
@@ -296,6 +322,9 @@ export class PlayerController {
       speed = 0;
       newState = CharacterState.IDLE;
     }
+
+    // 沼泽等区域减速
+    speed *= this.slowFactorAt(pos);
 
     if (isMoving) {
       const moveVector = new THREE.Vector3(

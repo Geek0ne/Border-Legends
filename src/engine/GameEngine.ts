@@ -99,6 +99,7 @@ export class GameEngine {
       const sceneController = (this.currentScene as any)?.getPlayerController?.() as PlayerController | null;
       this.playerController = sceneController ?? new PlayerController(character);
       this.playerController.setClimbZones((this.currentScene as any)?.getClimbZones?.() ?? []);
+      this.playerController.setSlowZones((this.currentScene as any)?.getSlowZones?.() ?? []);
 
       // ===== v1.2: 订阅玩家攻击事件 =====
       this.playerController.addEventListener(this.onPlayerEvent);

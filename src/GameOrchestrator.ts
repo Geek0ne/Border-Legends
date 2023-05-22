@@ -19,6 +19,8 @@ import {
 } from './game/save/SaveSystem';
 import { QuestManager } from './game/quest/QuestManager';
 import { selectQuestSaveForLevel } from './game/save/QuestSaveSelection';
+import { CraftingSystem } from './game/crafting/CraftingSystem';
+import { CraftingUI } from './ui/CraftingUI';
 import { NPCDef, NPC_MAP } from './data/npcs/NPCDefs';
 import {
   getLevelDef, getNextLevelId, setActiveLevelId, LevelDef, LevelId,
@@ -61,6 +63,8 @@ export class GameOrchestrator {
   private combatFeedback: CombatFeedback;
   private minimap: MinimapRenderer | null = null;
   private canvas2D: HTMLCanvasElement;
+  private craftingSystem: CraftingSystem;
+  private craftingUI: CraftingUI;
 
   // 运行时状态
   private isRunning: boolean = false;
@@ -147,6 +151,19 @@ export class GameOrchestrator {
     this.inputManager = new InputManager();
     this.audioSystem = new AudioSystem();
     this.combatFeedback = new CombatFeedback(this.scene);
+
+    // 合成系统 + 界面（C 键开关）
+    this.craftingSystem = new CraftingSystem(this.inventorySystem);
+    this.craftingUI = new CraftingUI(
+      this.craftingSystem,
+      this.inventorySystem,
+      (msg: string) => this.hud.showNotification(msg),
+    );
+    window.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.code === 'KeyC' && !this.dialogueState) {
+        this.craftingUI.toggle();
+      }
+    });
 
     // 小地图（离屏画布，合入 HUD 叠加层）
     this.canvas2D = canvas2D;
@@ -782,6 +799,9 @@ export class GameOrchestrator {
       }
       return;
     }
+
+    // 合成面板打开时屏蔽战斗/交互
+    if (this.craftingUI.isVisible()) return;
 
     // TODO: 将输入传递给玩家控制器
     if (input.attack) {

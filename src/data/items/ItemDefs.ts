@@ -273,6 +273,20 @@ export const IRON_ORE: ItemDef = {
   baseValue: 5,
 };
 
+export const HERB: ItemDef = {
+  id: 'herb',
+  name: '草药',
+  type: 'material',
+  rarity: 'common',
+  description: '山野与丛林常见的草药，可用于合成药剂。',
+  icon: '/assets/icons/herb.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 1,
+  baseValue: 4,
+};
+
 export const RARE_GEM: ItemDef = {
   id: 'rare_gem',
   name: '稀有宝石',
@@ -355,6 +369,7 @@ export const ALL_ITEMS: ItemDef[] = [
   SMALL_HEALTH_POTION, LARGE_HEALTH_POTION, SMALL_MANA_POTION,
   BONE_SHARD, IRON_ORE, RARE_GEM,
   MOONFLOWER, VENOM_GLAND, TREANT_CORE,
+  HERB,
   GOLD,
 ];
 

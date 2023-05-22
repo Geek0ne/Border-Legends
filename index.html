@@ -60,6 +60,7 @@
       <div>Ctrl — 潜行</div>
       <div>空格 — 跳跃 / 攀爬</div>
       <div>E — 互动</div>
+      <div>C — 合成</div>
     </div>
     <div id="quest-notification"></div>
     <div id="combat-log" class="hidden"></div>
@@ -122,6 +123,18 @@
       <h2>🎒 背包</h2>
       <div id="inventory-grid" class="inventory-grid"></div>
       <button class="menu-btn" id="btn-backpack-close">关闭</button>
+    </div>
+  </div>
+
+  <!-- 合成面板 -->
+  <div id="crafting-panel" class="overlay-screen hidden">
+    <div class="panel crafting-panel">
+      <h2>⚗️ 合成</h2>
+      <p class="subtitle">收集材料，合成药剂与装备</p>
+      <div id="recipe-list" class="recipe-list"></div>
+      <div class="button-group">
+        <button id="btn-crafting-close" class="menu-btn">关闭</button>
+      </div>
     </div>
   </div>
 

@@ -260,6 +260,85 @@ body {
   font-size: var(--font-size-sm);
 }
 
+/* ========== 合成面板 ========== */
+.crafting-panel {
+  width: min(640px, 90vw);
+  max-height: 80vh;
+  overflow-y: auto;
+}
+
+.crafting-panel .subtitle {
+  color: var(--color-gray);
+  font-size: var(--font-size-sm);
+  margin-bottom: 16px;
+}
+
+.recipe-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.recipe-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+
+.recipe-icon {
+  font-size: 26px;
+  width: 36px;
+  text-align: center;
+}
+
+.recipe-body { flex: 1; }
+
+.recipe-name {
+  font-weight: bold;
+  color: var(--color-light);
+  margin-bottom: 2px;
+}
+
+.recipe-desc {
+  color: var(--color-gray);
+  font-size: var(--font-size-sm);
+  margin-bottom: 4px;
+}
+
+.recipe-mats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: var(--font-size-sm);
+}
+
+.recipe-mat.mat-ok { color: var(--color-success); }
+.recipe-mat.mat-lack { color: var(--color-danger); }
+
+.recipe-btn {
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: var(--font-size-base);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background var(--transition-speed);
+}
+
+.recipe-btn:hover:not(:disabled) { background: var(--color-primary-dark); }
+.recipe-btn:disabled {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--color-gray);
+  cursor: not-allowed;
+}
+
 /* ========== 关卡切换淡入遮罩 ========== */
 #level-fade {
   position: fixed;

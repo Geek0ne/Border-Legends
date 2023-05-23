@@ -14,10 +14,11 @@ import { QuestManager } from '../src/game/quest/QuestManager';
 import { JUNGLE_QUEST_CHAIN_IDS } from '../src/data/quests/QuestDefs';
 import { selectQuestSaveForLevel } from '../src/game/save/QuestSaveSelection';
 import { PlayerController } from '../src/game/character/PlayerController';
+import { CraftingSystem } from '../src/game/crafting/CraftingSystem';
+import { InventorySystem } from '../src/systems/InventorySystem';
 import * as THREE from 'three';
 import type { InputState } from '../src/types';
 import type { HUDSystem } from '../src/game/hud/HUDSystem';
-import type { InventorySystem } from '../src/systems/InventorySystem';
 
 let failures = 0;
 let checks = 0;
@@ -213,7 +214,37 @@ const right = new THREE.Vector3(1, 0, 0);
   check('潜行位移明显小于正常行走', sneak < normal * 0.6, `normal=${normal.toFixed(2)}, sneak=${sneak.toFixed(2)}`);
 }
 
-// ===== 8. 跨关卡存档隔离 =====
+{
+  // 沼泽减速
+  const walkDistance = (inSwamp: boolean): number => {
+    const { obj, pos } = makeCharacter();
+    const pc = new PlayerController(obj);
+    if (inSwamp) pc.setSlowZones([{ x: 0, z: 0, radius: 10, factor: 0.5 }]);
+    for (let i = 0; i < 60; i++) {
+      pc.setInput({ ...baseInput(), forward: true });
+      pc.update(1 / 60, fwd, right);
+    }
+    return Math.abs(pos.z);
+  };
+  const normal = walkDistance(false);
+  const swamp = walkDistance(true);
+  check('沼泽内移动速度明显降低', swamp < normal * 0.7, `normal=${normal.toFixed(2)}, swamp=${swamp.toFixed(2)}`);
+}
+
+// ===== 8. 合成系统 =====
+section('合成系统');
+const bagSystem = new InventorySystem(30);
+const crafting = new CraftingSystem(bagSystem);
+check('材料不足时无法合成', !crafting.craft('craft_health_potion').success);
+bagSystem.addItem('herb', 2);
+bagSystem.addItem('moonflower', 1);
+check('材料齐备时合成成功', crafting.craft('craft_health_potion').success);
+check('合成扣除材料', bagSystem.getItemQuantity('herb') === 0 && bagSystem.getItemQuantity('moonflower') === 0,
+  `herb=${bagSystem.getItemQuantity('herb')}, moonflower=${bagSystem.getItemQuantity('moonflower')}`);
+check('合成产出成品', bagSystem.getItemQuantity('small_health_potion') === 1);
+check('未知配方合成失败', !crafting.craft('not_exist').success);
+
+// ===== 9. 跨关卡存档隔离 =====
 section('跨关卡存档隔离');
 const legacyMountain = [{ questId: 'mt_wolves', stage: 0, isCompleted: false, objectiveCount: 1 }];
 const jungleScoped = [{ questId: 'jg_scorpions', stage: 0, isCompleted: false, objectiveCount: 2 }];

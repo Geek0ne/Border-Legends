@@ -471,6 +471,145 @@ export const JUNGLE_QUEST_CHAIN: Quest[] = [
 
 export const JUNGLE_QUEST_CHAIN_IDS: string[] = JUNGLE_QUEST_CHAIN.map((q) => q.id);
 
+// ==================== 第三关：城市废墟任务链 ====================
+
+export const CITY_QUEST_ARRIVE: Quest = {
+  id: 'ct_arrive',
+  title: '踏入城市废墟',
+  type: QuestType.MAIN,
+  chapter: 3,
+  description: '霓虹在废墟间闪烁，先找到广场上的幸存者营地。',
+  stages: [
+    {
+      stage: QuestStage.EXPLORATION,
+      description: '抵达废墟广场',
+      objective: { type: QuestObjectiveType.TRAVEL, locationId: 'ruined_plaza', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(1, []),
+  rewards: makeRewards(80, 30, []),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const CITY_QUEST_REPORT: Quest = {
+  id: 'ct_report',
+  title: '幸存者的请求',
+  type: QuestType.MAIN,
+  chapter: 3,
+  description: '广场上的幸存者掌握着暗影领主的线索，去和他谈谈。',
+  stages: [
+    {
+      stage: QuestStage.TALK,
+      description: '与城市幸存者交谈',
+      objective: { type: QuestObjectiveType.TALK, npcId: 'city_survivor', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(1, []),
+  rewards: makeRewards(100, 40, ['small_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const CITY_QUEST_MECHS: Quest = {
+  id: 'ct_mechs',
+  title: '失控的机械守卫',
+  type: QuestType.MAIN,
+  chapter: 3,
+  description: '巡逻的机械守卫会把一切活物当作入侵者，先清理出一条通路。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '摧毁机械守卫',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'mech_guard', targetCount: 4, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(5, []),
+  rewards: makeRewards(220, 90, ['small_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const CITY_QUEST_CORES: Quest = {
+  id: 'ct_cores',
+  title: '能量核心',
+  type: QuestType.MAIN,
+  chapter: 3,
+  description: '幸存者需要能量核心重启防御屏障，它们散落在高处的平台上。',
+  stages: [
+    {
+      stage: QuestStage.COLLECTION,
+      description: '收集能量核心',
+      objective: { type: QuestObjectiveType.COLLECT, itemId: 'energy_core', targetCount: 3, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(5, []),
+  rewards: makeRewards(260, 110, ['large_health_potion']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const CITY_QUEST_PHANTOMS: Quest = {
+  id: 'ct_phantoms',
+  title: '霓虹下的幻影',
+  type: QuestType.MAIN,
+  chapter: 3,
+  description: '暗影领主用幻影封锁了通往塔顶的街道，驱散它们。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '驱散幻影',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'phantom', targetCount: 3, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(6, []),
+  rewards: makeRewards(320, 140, ['rare_gem']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const CITY_QUEST_BOSS: Quest = {
+  id: 'ct_boss',
+  title: '暗影领主',
+  type: QuestType.MAIN,
+  chapter: 3,
+  description: '废墟塔顶，暗影领主正在等待最后一位挑战者。终结这一切。',
+  stages: [
+    {
+      stage: QuestStage.COMBAT,
+      description: '击败暗影领主',
+      objective: { type: QuestObjectiveType.KILL, targetId: 'shadow_lord', targetCount: 1, currentCount: 0 },
+    },
+  ],
+  requirements: makeRequirements(7, []),
+  rewards: makeRewards(1200, 600, ['knight_sword', 'rare_gem']),
+  stage: 0,
+  isCompleted: false,
+  isActive: false,
+  isDaily: false,
+};
+
+export const CITY_QUEST_CHAIN: Quest[] = [
+  CITY_QUEST_ARRIVE,
+  CITY_QUEST_REPORT,
+  CITY_QUEST_MECHS,
+  CITY_QUEST_CORES,
+  CITY_QUEST_PHANTOMS,
+  CITY_QUEST_BOSS,
+];
+
+export const CITY_QUEST_CHAIN_IDS: string[] = CITY_QUEST_CHAIN.map((q) => q.id);
+
 // ==================== 任务汇总 ====================
 
 export const MAIN_QUESTS: Quest[] = [MAIN_QUEST_CHAPTER1_START, MAIN_QUEST_CHAPTER1_END];
@@ -483,6 +622,7 @@ export const ALL_QUESTS: Quest[] = [
   ...DAILY_QUESTS,
   ...MOUNTAIN_QUEST_CHAIN,
   ...JUNGLE_QUEST_CHAIN,
+  ...CITY_QUEST_CHAIN,
 ];
 
 export const QUEST_MAP: Record<string, Quest> = {};

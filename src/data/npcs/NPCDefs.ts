@@ -116,10 +116,26 @@ export const NPC_JUNGLE_HERBALIST: NPCDef = {
   shopItems: ['small_health_potion', 'small_mana_potion'],
 };
 
+// ==================== 第三关：城市废墟 ====================
+
+export const NPC_CITY_SURVIVOR: NPCDef = {
+  id: 'city_survivor',
+  name: '城市幸存者',
+  icon: '/assets/icons/npc_survivor.png',
+  position: { x: 2.2, y: 0, z: -2.6 },
+  dialogue: [
+    '别站在广场中央，那些机械守卫会把你当成目标。',
+    '能量核心散落在高处的平台上，跳上去把它们带回来。',
+    '塔顶的暗影领主……它曾经是这座城市的守护者。',
+  ],
+  quests: ['ct_arrive', 'ct_report', 'ct_mechs', 'ct_cores', 'ct_phantoms', 'ct_boss'],
+};
+
 export const ALL_NPCS: NPCDef[] = [
   NPC_CHIEF, NPC_ALCHEMIST, NPC_HUNTER, NPC_EXPLORER,
   NPC_CAMP_SCOUT, NPC_CAMP_SMITH,
   NPC_JUNGLE_WARDEN, NPC_JUNGLE_HERBALIST,
+  NPC_CITY_SURVIVOR,
 ];
 export const NPC_MAP: Record<string, NPCDef> = {};
 for (const npc of ALL_NPCS) NPC_MAP[npc.id] = npc;

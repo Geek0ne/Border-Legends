@@ -361,6 +361,50 @@ export const TREANT_CORE: ItemDef = {
   baseValue: 300,
 };
 
+// ==================== 城市材料 ====================
+
+export const ENERGY_CORE: ItemDef = {
+  id: 'energy_core',
+  name: '能量核心',
+  type: 'material',
+  rarity: 'rare',
+  description: '城市机械的心脏，仍残留着微弱的能量。',
+  icon: '/assets/icons/energy_core.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 5,
+  baseValue: 60,
+};
+
+export const SCRAP_METAL: ItemDef = {
+  id: 'scrap_metal',
+  name: '废金属',
+  type: 'material',
+  rarity: 'common',
+  description: '从废墟中拆下的金属碎片。',
+  icon: '/assets/icons/scrap_metal.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 1,
+  baseValue: 6,
+};
+
+export const SHADOW_CRYSTAL: ItemDef = {
+  id: 'shadow_crystal',
+  name: '暗影结晶',
+  type: 'material',
+  rarity: 'epic',
+  description: '暗影领主留下的结晶，散发着不祥的紫光。',
+  icon: '/assets/icons/shadow_crystal.png',
+  isStackable: true,
+  isEquipment: false,
+  isConsumable: false,
+  requiredLevel: 8,
+  baseValue: 400,
+};
+
 // ==================== 物品映射表 ====================
 
 export const ALL_ITEMS: ItemDef[] = [
@@ -370,6 +414,7 @@ export const ALL_ITEMS: ItemDef[] = [
   BONE_SHARD, IRON_ORE, RARE_GEM,
   MOONFLOWER, VENOM_GLAND, TREANT_CORE,
   HERB,
+  ENERGY_CORE, SCRAP_METAL, SHADOW_CRYSTAL,
   GOLD,
 ];
 

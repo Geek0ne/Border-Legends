@@ -31,6 +31,14 @@ export const JUNGLE_PALETTE: TerrainPalette = {
   snow: null,
 };
 
+export const CITY_PALETTE: TerrainPalette = {
+  grassLow: '#2b2b33',
+  grassHigh: '#3a3a44',
+  rock: '#5a5a62',
+  dirt: '#3a332e',
+  snow: null,
+};
+
 export class Terrain {
   public readonly mesh: THREE.Mesh;
   private noise: Noise2D;

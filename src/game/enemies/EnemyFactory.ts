@@ -9,6 +9,7 @@ import {
   SKELETON_DEF, WOLF_DEF, SLIME_DEF, GHOUL_DEF,
   ELITE_SKELETON_KNIGHT_DEF, WOLF_ALPHA_DEF,
   JUNGLE_VIPER_DEF, JUNGLE_SCORPION_DEF, JUNGLE_BAT_DEF, JUNGLE_GUARD_DEF,
+  MECH_GUARD_DEF, MUTANT_DEF, PHANTOM_DEF,
 } from '../../data/enemies/EnemyDefs';
 import { EnemyManager, EnemyInstance } from './EnemyManager';
 
@@ -424,6 +425,147 @@ function buildAncientTreant(): THREE.Group {
   return g;
 }
 
+// ==================== 城市废墟怪物 ====================
+
+/** 机械守卫：金属方甲 + 单眼扫描器 */
+function buildMechGuard(): THREE.Group {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x6a7078, roughness: 0.45, metalness: 0.8, flatShading: true });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x33373d, roughness: 0.5, metalness: 0.9, flatShading: true });
+  const glow = new THREE.MeshStandardMaterial({ color: 0x66e0ff, emissive: 0x2299cc, emissiveIntensity: 1.2 });
+
+  const torso = mesh(new THREE.BoxGeometry(0.7, 0.75, 0.5), metal, 0, 1.25, 0);
+  g.add(torso);
+  g.add(mesh(new THREE.BoxGeometry(0.5, 0.18, 0.4), dark, 0, 0.9, 0));
+  const head = mesh(new THREE.BoxGeometry(0.42, 0.34, 0.4), dark, 0, 1.83, 0);
+  g.add(head);
+  g.add(mesh(new THREE.BoxGeometry(0.3, 0.09, 0.05), glow, 0, 1.85, 0.2));
+  // 天线
+  g.add(mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.35, 4), dark, 0.15, 2.16, 0));
+  for (const sx of [-1, 1]) {
+    const shoulder = mesh(new THREE.BoxGeometry(0.26, 0.24, 0.34), metal, sx * 0.5, 1.55, 0);
+    g.add(shoulder);
+    const arm = mesh(new THREE.BoxGeometry(0.2, 0.7, 0.2), dark, sx * 0.55, 1.05, 0);
+    g.add(arm);
+    const leg = mesh(new THREE.BoxGeometry(0.24, 0.75, 0.28), metal, sx * 0.22, 0.42, 0);
+    g.add(leg);
+    const foot = mesh(new THREE.BoxGeometry(0.3, 0.14, 0.42), dark, sx * 0.22, 0.07, 0.05);
+    g.add(foot);
+  }
+  return g;
+}
+
+/** 变异体：隆起肌肉 + 骨刺 */
+function buildMutant(): THREE.Group {
+  const g = new THREE.Group();
+  const flesh = new THREE.MeshStandardMaterial({ color: 0x8a6a5a, roughness: 0.95, flatShading: true });
+  const bone = new THREE.MeshStandardMaterial({ color: 0xd8cfb8, roughness: 0.85, flatShading: true });
+  const torso = mesh(new THREE.SphereGeometry(0.55, 9, 7), flesh, 0, 1.15, 0);
+  torso.scale.set(1.1, 1.0, 0.85);
+  g.add(torso);
+  const head = mesh(new THREE.SphereGeometry(0.24, 8, 6), flesh, 0.05, 1.75, 0.18);
+  g.add(head);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.04, 6, 5), M.eyeRed, sx * 0.09, 1.79, 0.36));
+  }
+  // 一侧巨臂
+  const bigArm = mesh(new THREE.SphereGeometry(0.34, 7, 6), flesh, 0.72, 1.15, 0.1);
+  g.add(bigArm);
+  g.add(mesh(new THREE.CylinderGeometry(0.16, 0.1, 0.7, 6), flesh, 0.8, 0.7, 0.18));
+  for (let i = 0; i < 4; i++) {
+    const spike = mesh(new THREE.ConeGeometry(0.07, 0.4, 4), bone, -0.2 + i * 0.18, 1.55, -0.35);
+    spike.rotation.x = -0.6;
+    g.add(spike);
+  }
+  for (const sx of [-1, 1]) {
+    const leg = mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.6, 6), flesh, sx * 0.24, 0.3, 0);
+    g.add(leg);
+  }
+  return g;
+}
+
+/** 幻影：兜帽残影 + 紫色辉光 */
+function buildPhantom(): THREE.Group {
+  const g = new THREE.Group();
+  const robe = new THREE.MeshStandardMaterial({
+    color: 0x2a1e3a, roughness: 0.7, transparent: true, opacity: 0.78, flatShading: true,
+  });
+  const glow = new THREE.MeshStandardMaterial({
+    color: 0xc08bff, emissive: 0x8a3bff, emissiveIntensity: 1.3, roughness: 0.3,
+  });
+  const body = mesh(new THREE.ConeGeometry(0.5, 1.7, 7), robe, 0, 0.95, 0);
+  g.add(body);
+  const hood = mesh(new THREE.SphereGeometry(0.24, 8, 6), robe, 0, 1.75, 0.04);
+  hood.scale.y = 1.15;
+  g.add(hood);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.04, 6, 5), glow, sx * 0.08, 1.77, 0.2));
+  }
+  // 飘带
+  for (const sx of [-1, 1]) {
+    const ribbon = mesh(new THREE.ConeGeometry(0.12, 1.1, 4), robe, sx * 0.42, 1.15, -0.12);
+    ribbon.rotation.z = sx * 0.5;
+    g.add(ribbon);
+  }
+  g.userData.baseY = 0.25;
+  return g;
+}
+
+/** 暗影领主（城市 Boss）：高大人形 + 披风 + 紫能核心 */
+function buildShadowLord(): THREE.Group {
+  const g = new THREE.Group();
+  const armor = new THREE.MeshStandardMaterial({ color: 0x1f1a2e, roughness: 0.45, metalness: 0.7, flatShading: true });
+  const trim = new THREE.MeshStandardMaterial({ color: 0x5a3f8a, roughness: 0.5, metalness: 0.6, flatShading: true });
+  const capeMat = new THREE.MeshStandardMaterial({
+    color: 0x2a1440, roughness: 0.8, side: THREE.DoubleSide, transparent: true, opacity: 0.92,
+  });
+  const glow = new THREE.MeshStandardMaterial({
+    color: 0xb06bff, emissive: 0x7a2bff, emissiveIntensity: 1.4, roughness: 0.3,
+  });
+
+  // 腿 / 躯干
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.CylinderGeometry(0.16, 0.13, 1.0, 6), armor, sx * 0.24, 0.5, 0));
+  }
+  g.add(mesh(new THREE.CapsuleGeometry(0.36, 0.7, 4, 8), armor, 0, 1.55, 0));
+  // 胸甲纹饰与核心
+  g.add(mesh(new THREE.BoxGeometry(0.5, 0.16, 0.28), trim, 0, 1.75, 0.12));
+  g.add(mesh(new THREE.OctahedronGeometry(0.16, 0), glow, 0, 1.5, 0.34));
+  // 肩甲尖刺
+  for (const sx of [-1, 1]) {
+    const shoulder = mesh(new THREE.ConeGeometry(0.22, 0.5, 5), trim, sx * 0.48, 1.95, 0);
+    shoulder.rotation.z = sx * 0.5;
+    g.add(shoulder);
+    const arm = mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.95, 6), armor, sx * 0.6, 1.35, 0.05);
+    arm.rotation.z = sx * 0.12;
+    g.add(arm);
+  }
+  // 头 + 王冠
+  const head = mesh(new THREE.SphereGeometry(0.22, 8, 7), armor, 0, 2.2, 0.02);
+  g.add(head);
+  for (const sx of [-1, 1]) {
+    g.add(mesh(new THREE.SphereGeometry(0.045, 6, 5), glow, sx * 0.08, 2.22, 0.18));
+  }
+  for (let i = 0; i < 5; i++) {
+    const spike = mesh(new THREE.ConeGeometry(0.05, 0.3 + (i % 2) * 0.12, 4), trim, -0.16 + i * 0.08, 2.48, 0);
+    g.add(spike);
+  }
+  // 披风
+  const capeGeo = new THREE.PlaneGeometry(1.1, 2.0, 4, 6);
+  const pos = capeGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    const y = pos.getY(i);
+    pos.setZ(i, -0.18 * (y + 1));
+  }
+  capeGeo.computeVertexNormals();
+  const cape = new THREE.Mesh(capeGeo, capeMat);
+  cape.position.set(0, 1.25, -0.28);
+  cape.rotation.x = 0.08;
+  g.add(cape);
+  g.scale.setScalar(1.1);
+  return g;
+}
+
 /** 按定义构建怪物模型 */
 export function buildEnemyMesh(def: EnemyDef): THREE.Group {
   let g: THREE.Group;
@@ -439,6 +581,10 @@ export function buildEnemyMesh(def: EnemyDef): THREE.Group {
     case 'jungle_bat': g = buildBat(); break;
     case 'jungle_guard': g = buildJungleGuard(); break;
     case 'ancient_treant': g = buildAncientTreant(); break;
+    case 'mech_guard': g = buildMechGuard(); break;
+    case 'mutant': g = buildMutant(); break;
+    case 'phantom': g = buildPhantom(); break;
+    case 'shadow_lord': g = buildShadowLord(); break;
     case 'skeleton':
     default: g = buildSkeleton(); break;
   }
@@ -473,6 +619,12 @@ export const JUNGLE_SPAWN_TABLE: SpawnEntry[] = [
   { def: JUNGLE_VIPER_DEF, weight: 28 },
   { def: JUNGLE_BAT_DEF, weight: 26 },
   { def: JUNGLE_GUARD_DEF, weight: 14 },
+];
+
+export const CITY_SPAWN_TABLE: SpawnEntry[] = [
+  { def: MECH_GUARD_DEF, weight: 34 },
+  { def: MUTANT_DEF, weight: 32 },
+  { def: PHANTOM_DEF, weight: 34 },
 ];
 
 export interface SpawnerOptions {

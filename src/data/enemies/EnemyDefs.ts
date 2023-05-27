@@ -180,6 +180,57 @@ export const JUNGLE_GUARD_DEF: EnemyDef = {
   },
 };
 
+// ==================== 城市废墟敌人 ====================
+
+export const MECH_GUARD_DEF: EnemyDef = {
+  id: 'mech_guard',
+  name: '机械守卫',
+  type: 'normal',
+  hp: 90,
+  attack: 18,
+  defense: 12,
+  speed: 4,
+  drops: {
+    items: [
+      { itemId: 'scrap_metal', chance: 0.6 },
+      { itemId: 'energy_core', chance: 0.12 },
+      { itemId: 'small_health_potion', chance: 0.15 },
+    ],
+  },
+};
+
+export const MUTANT_DEF: EnemyDef = {
+  id: 'mutant',
+  name: '变异体',
+  type: 'normal',
+  hp: 80,
+  attack: 16,
+  defense: 8,
+  speed: 6,
+  drops: {
+    items: [
+      { itemId: 'scrap_metal', chance: 0.45 },
+      { itemId: 'rotten_flesh', chance: 0.35 },
+    ],
+  },
+};
+
+export const PHANTOM_DEF: EnemyDef = {
+  id: 'phantom',
+  name: '幻影',
+  type: 'normal',
+  hp: 55,
+  attack: 20,
+  defense: 5,
+  speed: 9,
+  drops: {
+    items: [
+      { itemId: 'shadow_crystal', chance: 0.18 },
+      { itemId: 'small_mana_potion', chance: 0.2 },
+    ],
+  },
+};
+
 // ==================== BOSS 敌人 ====================
 
 export interface BossDef extends EnemyDef {
@@ -300,15 +351,41 @@ export const ANCIENT_TREANT_DEF: BossDef = {
   arenaId: 'emerald_jungle',
 };
 
+/** 城市关卡 Boss（第三关：暗影领主） */
+export const SHADOW_LORD_DEF: BossDef = {
+  id: 'shadow_lord',
+  name: '暗影领主',
+  type: 'boss',
+  hp: 1100,
+  attack: 42,
+  defense: 25,
+  speed: 6,
+  drops: {
+    items: [
+      { itemId: 'shadow_crystal', chance: 1.0 },
+      { itemId: 'rare_gem', chance: 0.5 },
+      { itemId: 'knight_sword', chance: 0.3 },
+    ],
+  },
+  phaseCount: 3,
+  phaseHPThresholds: [0.66, 0.33],
+  specialAbilities: ['shadow_step', 'void_burst', 'summon_phantoms'],
+  arenaId: 'ruined_metropolis',
+};
+
 export const NORMAL_ENEMIES: EnemyDef[] = [SKELETON_DEF, WOLF_DEF, SLIME_DEF, GHOUL_DEF];
 export const ELITE_ENEMIES: EnemyDef[] = [ELITE_SKELETON_KNIGHT_DEF, WOLF_ALPHA_DEF];
 export const JUNGLE_ENEMIES: EnemyDef[] = [
   JUNGLE_VIPER_DEF, JUNGLE_SCORPION_DEF, JUNGLE_BAT_DEF, JUNGLE_GUARD_DEF,
 ];
-export const BOSS_DEFS: BossDef[] = [ROCK_GIANT_DEF, ANCIENT_TREANT_DEF, DRAGON_DEF, DARK_LICH_DEF, WYVERN_DEF];
+export const CITY_ENEMIES: EnemyDef[] = [MECH_GUARD_DEF, MUTANT_DEF, PHANTOM_DEF];
+export const BOSS_DEFS: BossDef[] = [
+  ROCK_GIANT_DEF, ANCIENT_TREANT_DEF, SHADOW_LORD_DEF,
+  DRAGON_DEF, DARK_LICH_DEF, WYVERN_DEF,
+];
 
 export const ALL_ENEMIES: (EnemyDef | BossDef)[] = [
-  ...NORMAL_ENEMIES, ...ELITE_ENEMIES, ...BOSS_DEFS, ...JUNGLE_ENEMIES,
+  ...NORMAL_ENEMIES, ...ELITE_ENEMIES, ...BOSS_DEFS, ...JUNGLE_ENEMIES, ...CITY_ENEMIES,
 ];
 
 // ==================== 掉落物品映射 ====================
@@ -341,4 +418,7 @@ export const DROP_ITEM_MAP: Record<string, string> = {
   moonflower: '月光花',
   venom_gland: '毒腺',
   treant_core: '树灵之心',
+  energy_core: '能量核心',
+  scrap_metal: '废金属',
+  shadow_crystal: '暗影结晶',
 };

@@ -4,10 +4,14 @@
  */
 
 import { SceneConfig } from '../../types';
-import { MOUNTAIN_QUEST_CHAIN_IDS, JUNGLE_QUEST_CHAIN_IDS } from '../quests/QuestDefs';
+import {
+  MOUNTAIN_QUEST_CHAIN_IDS,
+  JUNGLE_QUEST_CHAIN_IDS,
+  CITY_QUEST_CHAIN_IDS,
+} from '../quests/QuestDefs';
 
-export type LevelId = 'mountain_pass' | 'emerald_jungle';
-export type LevelTheme = 'mountain' | 'jungle';
+export type LevelId = 'mountain_pass' | 'emerald_jungle' | 'ruined_metropolis';
+export type LevelTheme = 'mountain' | 'jungle' | 'city';
 
 export interface LevelDef {
   id: LevelId;
@@ -34,6 +38,10 @@ export interface LevelDef {
   swamps: Array<{ x: number; z: number; radius: number }>;
   /** 瀑布（视觉装饰） */
   waterfalls: Array<{ x: number; z: number; height: number; width: number }>;
+  /** 可站立平台（城市关卡用于平台跳跃） */
+  platforms: Array<{ x: number; z: number; width: number; depth: number; height: number }>;
+  /** 固定位置的采集物（如平台上的能量核心） */
+  fixedCollectibles: Array<{ x: number; z: number; itemId: string; name: string }>;
   /** 通关面板文案 */
   clearTitle: string;
   clearDesc: string;
@@ -73,6 +81,8 @@ export const MOUNTAIN_LEVEL: LevelDef = {
   climbZones: [],
   swamps: [],
   waterfalls: [],
+  platforms: [],
+  fixedCollectibles: [],
   clearTitle: '第一关完成',
   clearDesc: '岩巨人倒下，山道重新归于平静。边境的商队可以再次通行了。',
 };
@@ -120,19 +130,74 @@ export const JUNGLE_LEVEL: LevelDef = {
   waterfalls: [
     { x: -34, z: 18, height: 8, width: 4 },
   ],
+  platforms: [],
+  fixedCollectibles: [],
   clearTitle: '第二关完成',
   clearDesc: '远古树灵停止了呼吸，腐化的雾气散去。丛林深处，城市的轮廓若隐若现。',
 };
 
-export const LEVEL_ORDER: LevelId[] = ['mountain_pass', 'emerald_jungle'];
+export const CITY_LEVEL: LevelDef = {
+  id: 'ruined_metropolis',
+  name: '城市废墟',
+  chapter: 3,
+  theme: 'city',
+  scene: {
+    id: 'ruined_metropolis',
+    name: '🏙️ 城市关卡',
+    unlockCondition: 'emerald_jungle',
+    environment: {
+      fogColor: '#2a2438',
+      fogDensity: 0.008,
+      ambientLight: 0.38,
+      ambientColor: '#6a5f8a',
+      directionalLight: {
+        intensity: 1.15,
+        color: '#cbb8ff',
+        position: [50, 70, -20],
+      },
+      backgroundColor: '#1a1526',
+    },
+    music: 'city',
+  },
+  spawn: { x: 0, z: 0 },
+  landmark: { id: 'ruined_plaza', x: 0, z: 0, radius: 14 },
+  questChainIds: CITY_QUEST_CHAIN_IDS,
+  bossId: 'shadow_lord',
+  bossName: '暗影领主',
+  bossQuestId: 'ct_boss',
+  bossSpawn: { x: 38, z: 30 },
+  npcIds: ['city_survivor'],
+  climbZones: [],
+  swamps: [],
+  waterfalls: [],
+  platforms: [
+    { x: 10, z: -8, width: 3.2, depth: 3.2, height: 1.2 },
+    { x: 16, z: -12, width: 3.0, depth: 3.0, height: 2.0 },
+    { x: 22, z: -16, width: 3.6, depth: 3.6, height: 2.6 },
+    { x: -14, z: 10, width: 3.2, depth: 3.2, height: 1.4 },
+    { x: -20, z: 16, width: 3.0, depth: 3.0, height: 2.2 },
+    { x: 6, z: 18, width: 3.0, depth: 3.0, height: 1.2 },
+    { x: 12, z: 22, width: 3.2, depth: 3.2, height: 2.0 },
+  ],
+  fixedCollectibles: [
+    { x: 22, z: -16, itemId: 'energy_core', name: '能量核心' },
+    { x: -20, z: 16, itemId: 'energy_core', name: '能量核心' },
+    { x: 12, z: 22, itemId: 'energy_core', name: '能量核心' },
+  ],
+  clearTitle: '第三关完成',
+  clearDesc: '暗影领主消散，城市的霓虹重新亮起。边境的传说，到此写下终章。',
+};
+
+export const LEVEL_ORDER: LevelId[] = ['mountain_pass', 'emerald_jungle', 'ruined_metropolis'];
 
 export const LEVELS: Record<LevelId, LevelDef> = {
   mountain_pass: MOUNTAIN_LEVEL,
   emerald_jungle: JUNGLE_LEVEL,
+  ruined_metropolis: CITY_LEVEL,
 };
 
 export function isLevelId(id: string | null | undefined): id is LevelId {
-  return id === 'mountain_pass' || id === 'emerald_jungle';
+  return id === 'mountain_pass' || id === 'emerald_jungle' || id === 'ruined_metropolis';
 }
 
 export function getLevelDef(id: LevelId): LevelDef {

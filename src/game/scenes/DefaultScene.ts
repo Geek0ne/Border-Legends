@@ -33,8 +33,9 @@ export class DefaultScene extends Scene {
     // 环境：天空 + 地形 + 岩石 + 植被（按关卡主题）
     this.env = buildEnvironment(this.scene, {
       size: 260,
-      seed: this.level.id === 'emerald_jungle' ? 4242 : 1337,
+      seed: this.level.id === 'emerald_jungle' ? 4242 : (this.level.id === 'ruined_metropolis' ? 9001 : 1337),
       theme: this.level.theme,
+      platforms: this.level.platforms,
     });
     this.groundMeshes.push(...this.env.colliders);
 
@@ -59,6 +60,10 @@ export class DefaultScene extends Scene {
         },
       };
       console.log(`[DefaultScene] 沼泽 ${this.level.swamps.length} 处 / 瀑布 ${this.level.waterfalls.length} 处`);
+    }
+
+    if (this.level.theme === 'city') {
+      console.log(`[DefaultScene] 城市平台 ${this.level.platforms.length} 个 / 能量核心 ${this.level.fixedCollectibles.length} 个`);
     }
 
     // 注册碰撞体到地面检测器

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { HUDSystem } from './game/hud/HUDSystem';
 import { FloatingTextRenderer } from './game/hud/FloatingTextRenderer';
 import { EnemyManager } from './game/enemies/EnemyManager';
-import { EnemySpawner, JUNGLE_SPAWN_TABLE } from './game/enemies/EnemyFactory';
+import { EnemySpawner, JUNGLE_SPAWN_TABLE, CITY_SPAWN_TABLE } from './game/enemies/EnemyFactory';
 import { CollectibleSpawner } from './game/pickup/CollectibleSpawner';
 import { BOSS_DEFS } from './data/enemies/EnemyDefs';
 import { SkillManager } from './game/skills/SkillManager';
@@ -122,10 +122,22 @@ export class GameOrchestrator {
     // 地形高度优先使用场景提供的地形采样（避免射线打到天空/角色）
     this.heightAt = heightAtProvider ?? ((x: number, z: number) => this.sampleGroundY(x, z));
     const heightAt = this.heightAt;
-    const spawnTable = this.level.theme === 'jungle' ? JUNGLE_SPAWN_TABLE : undefined;
+    const spawnTable = this.level.theme === 'jungle'
+      ? JUNGLE_SPAWN_TABLE
+      : (this.level.theme === 'city' ? CITY_SPAWN_TABLE : undefined);
     this.enemySpawner = new EnemySpawner(this.enemyManager, this.scene, { targetCount: 12, heightAt, spawnTable });
+    // 固定采集物：落在对应平台顶面
+    const fixedSpawns = this.level.fixedCollectibles.map((f) => {
+      const platform = this.level.platforms.find(
+        (p) => Math.abs(p.x - f.x) < 0.01 && Math.abs(p.z - f.z) < 0.01,
+      );
+      return {
+        ...f,
+        y: this.heightAt(f.x, f.z) + (platform ? platform.height : 0) + 0.15,
+      };
+    });
     this.collectibles = new CollectibleSpawner(this.scene, {
-      count: 18, heightAt, theme: this.level.theme,
+      count: 18, heightAt, theme: this.level.theme, fixedSpawns,
     });
 
     // 本关 NPC

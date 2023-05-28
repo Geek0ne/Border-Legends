@@ -18,7 +18,9 @@ export interface CollectibleSpawnerOptions {
   area?: number;
   heightAt?: (x: number, z: number) => number;
   respawnSeconds?: number;
-  theme?: 'mountain' | 'jungle';
+  theme?: 'mountain' | 'jungle' | 'city';
+  /** 固定位置采集物（如平台上的能量核心） */
+  fixedSpawns?: Array<{ x: number; z: number; y: number; itemId: string; name: string }>;
 }
 
 interface CollectibleDef {
@@ -145,6 +147,46 @@ const JUNGLE_DEFS: CollectibleDef[] = [
   { itemId: 'venom_gland', name: '毒囊', weight: 25, build: buildVenomSac },
 ];
 
+const energyMat = new THREE.MeshStandardMaterial({
+  color: 0x8fe8ff, emissive: 0x33c8ff, emissiveIntensity: 1.3, roughness: 0.25, metalness: 0.4,
+});
+const energyCoreMat = new THREE.MeshStandardMaterial({
+  color: 0xffffff, emissive: 0x9be8ff, emissiveIntensity: 1.6, roughness: 0.2,
+});
+const scrapMat = new THREE.MeshStandardMaterial({ color: 0x6a6258, roughness: 0.9, metalness: 0.5, flatShading: true });
+
+function buildEnergyCore(): THREE.Group {
+  const g = new THREE.Group();
+  const shell = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), energyMat);
+  shell.position.y = 0.35;
+  shell.rotation.set(0.4, 0.6, 0.2);
+  g.add(shell);
+  const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), energyCoreMat);
+  core.position.y = 0.35;
+  g.add(core);
+  return g;
+}
+
+function buildScrap(): THREE.Group {
+  const g = new THREE.Group();
+  for (let i = 0; i < 3; i++) {
+    const piece = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18 + Math.random() * 0.16, 0.08, 0.12 + Math.random() * 0.12),
+      scrapMat,
+    );
+    piece.position.set((Math.random() - 0.5) * 0.3, 0.08 + i * 0.08, (Math.random() - 0.5) * 0.3);
+    piece.rotation.set(Math.random(), Math.random() * Math.PI, Math.random());
+    g.add(piece);
+  }
+  return g;
+}
+
+const CITY_DEFS: CollectibleDef[] = [
+  { itemId: 'scrap_metal', name: '废金属', weight: 55, build: buildScrap },
+  { itemId: 'herb', name: '草药', weight: 25, build: buildHerb },
+  { itemId: 'energy_core', name: '能量核心', weight: 20, build: buildEnergyCore },
+];
+
 export class CollectibleSpawner {
   private scene: THREE.Scene;
   private items: Collectible[] = [];
@@ -158,13 +200,37 @@ export class CollectibleSpawner {
     this.scene = scene;
     this.heightAt = opts.heightAt ?? (() => 0);
     this.respawnSeconds = opts.respawnSeconds ?? 30;
-    this.defs = opts.theme === 'jungle' ? JUNGLE_DEFS : DEFS;
+    this.defs = opts.theme === 'jungle'
+      ? JUNGLE_DEFS
+      : (opts.theme === 'city' ? CITY_DEFS : DEFS);
 
     const count = opts.count ?? 18;
     const area = opts.area ?? 120;
     for (let i = 0; i < count; i++) {
       this.spawnOne(area);
     }
+
+    // 固定位置采集物（能量核心等）
+    for (const spec of opts.fixedSpawns ?? []) {
+      this.spawnFixed(spec);
+    }
+  }
+
+  private spawnFixed(spec: { x: number; z: number; y: number; itemId: string; name: string }): void {
+    const allDefs = [...DEFS, ...JUNGLE_DEFS, ...CITY_DEFS];
+    const def = allDefs.find((d) => d.itemId === spec.itemId) ?? this.defs[0];
+    const mesh = def.build();
+    mesh.position.set(spec.x, spec.y, spec.z);
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    this.scene.add(mesh);
+    this.items.push({
+      id: this.nextId++,
+      itemId: spec.itemId,
+      name: spec.name,
+      mesh,
+      baseY: spec.y,
+      respawnTimer: 0,
+    });
   }
 
   private spawnOne(area: number): void {

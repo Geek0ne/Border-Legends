@@ -390,21 +390,13 @@ body {
 
 .level-clear-stats span { color: var(--color-secondary); font-weight: bold; }
 
-/* ========== 小地图 ========== */
+/* ========== 小地图（由 fx-canvas 叠加层绘制） ========== */
 #minimap {
-  position: absolute;
-  bottom: var(--hud-padding);
-  left: var(--hud-padding);
-  border: 2px solid rgba(255,255,255,0.2);
-  border-radius: var(--panel-radius);
-  overflow: hidden;
-  background: var(--color-overlay);
+  display: none;
 }
 
 #minimap-canvas {
-  display: block;
-  width: 150px;
-  height: 150px;
+  display: none;
 }
 
 /* ========== 控制提示 ========== */

@@ -36,6 +36,19 @@ import { MinimapRenderer, MinimapEntity } from './game/hud/MinimapRenderer';
 import { QuestUpdateEvent, HUDState, FloatingText } from './types';
 import { LootDrop } from './types/combat';
 
+/** 技能 icon 字段为语义名，映射为 emoji 显示（避免文字在技能槽内重叠） */
+const SKILL_ICON_GLYPHS: Record<string, string> = {
+  sword: '⚔️',
+  strike: '💥',
+  whirlwind: '🌀',
+  shield: '🛡️',
+  cry: '📢',
+  fireball: '🔥',
+  ice: '❄️',
+  lightning: '⚡',
+  nova: '✨',
+};
+
 export class GameOrchestrator {
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -406,7 +419,7 @@ export class GameOrchestrator {
         const skill = this.skillManager.getSkill(id);
         return {
           id,
-          icon: skill?.icon ?? '⚔️',
+          icon: SKILL_ICON_GLYPHS[skill?.icon ?? ''] ?? '⚔️',
           keyBind: String(i + 1),
           cooldown: this.skillManager.getCooldownRemaining(id),
           maxCooldown: skill?.cooldown ?? 1,
@@ -670,9 +683,9 @@ export class GameOrchestrator {
     this.floatingTextRenderer.render();
     const ctx2d = this.canvas2D.getContext('2d');
     if (!ctx2d) return;
-    // 小地图叠加到 HUD 右上角
+    // 小地图叠加到 HUD 左下角
     if (this.minimap) {
-      ctx2d.drawImage(this.minimap.getCanvas(), this.canvas2D.width - 196, 16);
+      ctx2d.drawImage(this.minimap.getCanvas(), 16, this.canvas2D.height - 196);
     }
     // 技能栏叠加到 HUD 底部居中
     if (this.skillBar) {

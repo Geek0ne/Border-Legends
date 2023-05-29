@@ -50,9 +50,9 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
 
   // ====== 天空 ======
   const sky = new SkySystem({
-    horizonColor: opts.skyHorizon ?? (isCity ? '#4a3d63' : (isJungle ? '#a7c4a0' : '#b9d2e6')),
-    zenithColor: opts.skyZenith ?? (isCity ? '#120f1c' : (isJungle ? '#2f5d45' : '#4478b8')),
-    sunColor: isCity ? '#cbb8ff' : (isJungle ? '#eaffd2' : '#fff2d0'),
+    horizonColor: opts.skyHorizon ?? (isCity ? '#6a5a8a' : (isJungle ? '#a7c4a0' : '#b9d2e6')),
+    zenithColor: opts.skyZenith ?? (isCity ? '#221b38' : (isJungle ? '#2f5d45' : '#4478b8')),
+    sunColor: isCity ? '#e0d0ff' : (isJungle ? '#eaffd2' : '#fff2d0'),
     sunDirection: opts.sunDirection
       ?? (isCity
         ? new THREE.Vector3(-0.35, 0.55, 0.45)

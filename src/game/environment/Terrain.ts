@@ -24,18 +24,18 @@ export const MOUNTAIN_PALETTE: TerrainPalette = {
 };
 
 export const JUNGLE_PALETTE: TerrainPalette = {
-  grassLow: '#1d3d26',
-  grassHigh: '#2f6034',
-  rock: '#4e5142',
-  dirt: '#3d3222',
+  grassLow: '#245030',
+  grassHigh: '#3a7a45',
+  rock: '#55604a',
+  dirt: '#463a28',
   snow: null,
 };
 
 export const CITY_PALETTE: TerrainPalette = {
-  grassLow: '#2b2b33',
-  grassHigh: '#3a3a44',
-  rock: '#5a5a62',
-  dirt: '#3a332e',
+  grassLow: '#3a3a45',
+  grassHigh: '#4b4b58',
+  rock: '#6f6f7a',
+  dirt: '#4a4238',
   snow: null,
 };
 

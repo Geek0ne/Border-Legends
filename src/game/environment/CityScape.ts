@@ -24,9 +24,9 @@ const BUILDING_MATS = [
 ];
 
 const WINDOW_MATS = [
-  new THREE.MeshStandardMaterial({ color: 0x7ad4ff, emissive: 0x2a86b8, emissiveIntensity: 0.9 }),
-  new THREE.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xb8872a, emissiveIntensity: 0.8 }),
-  new THREE.MeshStandardMaterial({ color: 0xd08bff, emissive: 0x7a2bb8, emissiveIntensity: 0.9 }),
+  new THREE.MeshStandardMaterial({ color: 0x9fe6ff, emissive: 0x4ab6e8, emissiveIntensity: 1.8 }),
+  new THREE.MeshStandardMaterial({ color: 0xffe3a0, emissive: 0xd8a83a, emissiveIntensity: 1.6 }),
+  new THREE.MeshStandardMaterial({ color: 0xe0b0ff, emissive: 0xa04ae8, emissiveIntensity: 1.7 }),
 ];
 
 const NEON_COLORS = [0xff3b8d, 0x3bf0ff, 0xb46bff, 0xffd23b];
@@ -55,20 +55,32 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
     body.receiveShadow = true;
     group.add(body);
 
-    // 窗户条带（正面）
-    const rows = Math.floor(h / 2.4);
+    // 窗户条带（朝向广场一侧，lookAt 保证可见）
+    const toCenterX = -Math.cos(angle);
+    const toCenterZ = -Math.sin(angle);
     const windowMat = WINDOW_MATS[i % WINDOW_MATS.length];
-    for (let r = 0; r < Math.min(rows, 6); r++) {
+    const rows = Math.min(Math.floor(h / 2.8), 6);
+    for (let r = 0; r < rows; r++) {
       if (Math.random() < 0.25) continue;
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 0.22, 0.06), windowMat);
+      const wy = heightAt(x, z) + 1.8 + r * 2.5;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.66, 0.3, 0.08), windowMat);
       strip.position.set(
-        x + Math.sin(angle + Math.PI / 2) * (d / 2 + 0.04),
-        heightAt(x, z) + 1.4 + r * 2.2,
-        z + Math.cos(angle + Math.PI / 2) * (d / 2 + 0.04),
+        x + toCenterX * (d / 2 + 0.08),
+        wy,
+        z + toCenterZ * (d / 2 + 0.08),
       );
-      strip.rotation.y = angle;
+      strip.lookAt(0, wy, 0);
       group.add(strip);
     }
+
+    // 楼顶信标
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: 0xff6b8d, emissive: 0xff2b6b, emissiveIntensity: 1.4,
+    });
+    neonMaterials.push(beaconMat);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), beaconMat);
+    beacon.position.set(x, heightAt(x, z) + h + 0.3, z);
+    group.add(beacon);
 
     // 部分建筑挂霓虹竖牌
     if (i % 3 === 0) {
@@ -87,6 +99,57 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
       sign.rotation.y = angle;
       group.add(sign);
     }
+  }
+
+  // ====== 广场近处低层建筑（增强城市包围感）======
+  for (let i = 0; i < 6; i++) {
+    const angle = (i / 6) * Math.PI * 2 + 0.5;
+    const radius = 22 + (i % 2) * 4;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const w = 3.5 + Math.random() * 2;
+    const d = 3.5 + Math.random() * 2;
+    const h = 5.5 + Math.random() * 4;
+    const baseY = heightAt(x, z);
+    const rotY = angle + Math.PI;
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), BUILDING_MATS[(i + 1) % BUILDING_MATS.length]);
+    body.position.set(x, baseY + h / 2, z);
+    body.rotation.y = rotY;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // 面向广场的窗户与霓虹
+    const toPlazaX = -Math.cos(angle);
+    const toPlazaZ = -Math.sin(angle);
+    const windowMat = WINDOW_MATS[i % WINDOW_MATS.length];
+    for (let r = 0; r < 3; r++) {
+      const wy = baseY + 1.4 + r * 1.8;
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(w * 0.6, 0.26, 0.08), windowMat);
+      strip.position.set(
+        x + toPlazaX * (d / 2 + 0.08),
+        wy,
+        z + toPlazaZ * (d / 2 + 0.08),
+      );
+      strip.lookAt(0, wy, 0);
+      group.add(strip);
+    }
+    const neonMat = new THREE.MeshStandardMaterial({
+      color: NEON_COLORS[(i + 1) % NEON_COLORS.length],
+      emissive: NEON_COLORS[(i + 1) % NEON_COLORS.length],
+      emissiveIntensity: 1.3,
+    });
+    neonMaterials.push(neonMat);
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 0.1), neonMat);
+    const signY = baseY + h * 0.62;
+    sign.position.set(
+      x + toPlazaX * (d / 2 + 0.16),
+      signY,
+      z + toPlazaZ * (d / 2 + 0.16),
+    );
+    sign.lookAt(0, signY, 0);
+    group.add(sign);
   }
 
   // ====== 高架轨道 ======

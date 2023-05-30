@@ -47,7 +47,14 @@ export class GameEngine {
   private hitCooldownTimer: number = 0;
   private hitEnemies: Set<string> = new Set(); // 防止单帧重复伤害
 
+  // ===== 鼠标拖拽视角 =====
+  private readonly gameCanvas: HTMLCanvasElement;
+  private draggingView: boolean = false;
+  private lastMouseX: number = 0;
+  private lastMouseY: number = 0;
+
   constructor(canvas: HTMLCanvasElement) {
+    this.gameCanvas = canvas;
     this.renderer = new Renderer(canvas);
 
     // 创建玩家对象
@@ -70,9 +77,53 @@ export class GameEngine {
       this.onRender(delta);
     });
 
+    // 鼠标拖拽/滚轮控制视角
+    this.setupMouseLook();
+
     console.log('[GameEngine] 引擎已初始化');
     console.log('[GameEngine] WASD 移动 | 鼠标控制视角 | 左键攻击');
     console.log('[GameEngine] Shift 冲刺 | 空格 翻滚 | E 互动');
+  }
+
+  /**
+   * 鼠标视角控制：
+   * - 按住左键或右键拖动旋转视角
+   * - 指针锁定后移动鼠标旋转
+   * - 滚轮缩放
+   */
+  private setupMouseLook(): void {
+    const canvas = this.gameCanvas;
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('mousedown', (e) => {
+      if (!this.gameplayStarted) return;
+      if (e.button !== 0 && e.button !== 2) return;
+      this.draggingView = true;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      // 指针锁定：直接使用 movement 增量
+      if (document.pointerLockElement === canvas) {
+        this.cameraController.onMouseMove(e.movementX || 0, e.movementY || 0);
+        return;
+      }
+      if (!this.draggingView) return;
+      const dx = e.clientX - this.lastMouseX;
+      const dy = e.clientY - this.lastMouseY;
+      this.lastMouseX = e.clientX;
+      this.lastMouseY = e.clientY;
+      this.cameraController.onMouseMove(dx, dy);
+    });
+
+    window.addEventListener('mouseup', () => { this.draggingView = false; });
+    window.addEventListener('blur', () => { this.draggingView = false; });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      this.cameraController.onWheel(e.deltaY);
+    }, { passive: false });
   }
 
   /**
@@ -164,8 +215,11 @@ export class GameEngine {
     const input = this.inputHandler.getState();
     const keys = (['forward', 'backward', 'left', 'right'] as const)
       .filter((k) => input[k]).join(',') || '-';
+    const charYaw = this.playerController?.getCharacter().getRoot().rotation.y ?? 0;
+    const camYaw = this.cameraController.getSmoothedAngles().yaw;
     this.debugEl.textContent =
-      `pos ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} | grounded ${grounded} | ${state} | input ${keys}`;
+      `pos ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} | grounded ${grounded} | ${state}`
+      + ` | input ${keys} | charYaw ${charYaw.toFixed(2)} | camYaw ${camYaw.toFixed(2)}`;
   }
 
   private onOverlayResize = (): void => {

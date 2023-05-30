@@ -277,23 +277,13 @@ export class PlayerController {
       this.moveDir.addScaledVector(right, moveX);
       this.moveDir.normalize();
 
-      // 计算目标朝向角
-      const camAngle = this.cameraAngleY;
-      const baseAngle = Math.atan2(forward.x, forward.z) + camAngle;
-      const moveAngle = Math.atan2(this.moveDir.x, this.moveDir.z) + camAngle;
-
-      let diff = moveAngle - baseAngle;
-      while (diff > Math.PI) diff -= Math.PI * 2;
-      while (diff < -Math.PI) diff += Math.PI * 2;
-
-      const rotSpeed = this.currentInput.sprint ? 8 : 10;
-      const clampedDiff = THREE.MathUtils.clamp(diff, -rotSpeed * delta, rotSpeed * delta);
-      this.character.setTargetYaw(baseAngle + clampedDiff);
+      // 角色始终面向移动方向（平滑由模型插值完成）
+      this.character.setTargetYaw(Math.atan2(this.moveDir.x, this.moveDir.z));
     } else {
       // 无移动时，角色朝向相机前方
       const forward = new THREE.Vector3().copy(cameraForward);
       forward.y = 0; forward.normalize();
-      this.character.setTargetYaw(Math.atan2(forward.x, forward.z) + this.cameraAngleY);
+      this.character.setTargetYaw(Math.atan2(forward.x, forward.z));
     }
 
     // 决定移动状态

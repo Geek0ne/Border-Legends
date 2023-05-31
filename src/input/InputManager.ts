@@ -11,6 +11,7 @@ export interface InputState {
     attack: boolean;
     interact: boolean;
     inventory: boolean;
+    skillTree: boolean;
     map: boolean;
     menu: boolean;
 }
@@ -46,7 +47,12 @@ export class InputManager {
         window.addEventListener('mousedown', (e: MouseEvent) => {
             this.mouseButton = e.button;
             this.mousePressed = true;
-            this.mousePressedThisFrame = true;
+            // 仅左键在游戏画布上按下才算攻击；避免点 UI 按钮时挥剑
+            const target = e.target as HTMLElement | null;
+            const onGameCanvas = target?.id === 'game-canvas';
+            if (e.button === 0 && (onGameCanvas || !!document.pointerLockElement)) {
+                this.mousePressedThisFrame = true;
+            }
         });
 
         window.addEventListener('mouseup', (e: MouseEvent) => {
@@ -70,6 +76,7 @@ export class InputManager {
             attack: this.mousePressedThisFrame || this.keys.has('KeyZ') || this.keys.has('KeyX'),
             interact: this.pressedThisFrame.has('KeyE'),
             inventory: this.pressedThisFrame.has('KeyI'),
+            skillTree: this.pressedThisFrame.has('KeyT'),
             map: this.pressedThisFrame.has('KeyM'),
             menu: this.pressedThisFrame.has('KeyP') || this.pressedThisFrame.has('Escape'),
         };

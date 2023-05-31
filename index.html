@@ -62,6 +62,8 @@
       <div>空格 — 跳跃 / 攀爬</div>
       <div>E — 互动</div>
       <div>C — 合成</div>
+      <div>I — 背包</div>
+      <div>T — 技能树</div>
     </div>
     <div id="quest-notification"></div>
     <div id="combat-log" class="hidden"></div>
@@ -121,9 +123,42 @@
   <!-- 背包面板 -->
   <div id="backpack-panel" class="overlay-screen hidden">
     <div class="panel backpack-panel">
-      <h2>🎒 背包</h2>
-      <div id="inventory-grid" class="inventory-grid"></div>
-      <button class="menu-btn" id="btn-backpack-close">关闭</button>
+      <div class="backpack-header">
+        <h2>🎒 背包</h2>
+        <span id="inventory-capacity" class="inv-capacity">容量 0 / 50</span>
+      </div>
+      <div class="backpack-body">
+        <div id="inventory-grid" class="inventory-grid"></div>
+        <div id="inventory-detail" class="inventory-detail">
+          <div class="inv-detail-empty">选择一件物品查看详情</div>
+        </div>
+      </div>
+      <div class="backpack-footer">
+        <span class="inv-hint">双击消耗品可直接使用 · 按 I 关闭</span>
+        <button class="menu-btn backpack-close-btn" id="btn-backpack-close">关闭 (I)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 技能树面板 -->
+  <div id="skills-panel" class="overlay-screen hidden">
+    <div class="panel skills-panel">
+      <div class="backpack-header">
+        <h2>⚡ 技能树</h2>
+        <span id="skill-points" class="inv-capacity">可用技能点 0 · 已用 0</span>
+      </div>
+      <div id="skill-tree-tabs" class="skill-tabs"></div>
+      <div class="skill-tree-wrap">
+        <svg id="skill-tree-links" class="skill-links" viewBox="0 0 800 480" preserveAspectRatio="none"></svg>
+        <div id="skill-tree-nodes" class="skill-nodes"></div>
+      </div>
+      <div id="skill-node-detail" class="inventory-detail skill-node-detail">
+        <div class="inv-detail-empty">点击技能节点查看详情</div>
+      </div>
+      <div class="backpack-footer skills-footer">
+        <span class="inv-hint">升级消耗技能点（每级 +3）· 双击节点快速升级 · 按 T 关闭</span>
+        <button class="menu-btn backpack-close-btn" id="btn-skills-close">关闭 (T)</button>
+      </div>
     </div>
   </div>
 

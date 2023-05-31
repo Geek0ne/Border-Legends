@@ -98,6 +98,8 @@ export class GameEngine {
     window.addEventListener('mousedown', (e) => {
       if (!this.gameplayStarted) return;
       if (e.button !== 0 && e.button !== 2) return;
+      // 只有从游戏画布起手才进入拖拽，避免在背包/合成等面板里拖动也转视角
+      if (e.target !== canvas) return;
       this.draggingView = true;
       this.lastMouseX = e.clientX;
       this.lastMouseY = e.clientY;
@@ -229,6 +231,13 @@ export class GameEngine {
     this.orchestrator.resizeOverlay(window.innerWidth, window.innerHeight);
   };
 
+  /** 是否有模态界面打开（选人 / 背包 / 合成 / 通关 / 对话） */
+  private isModalOpen(): boolean {
+    if (!this.gameplayStarted) return true;
+    return !!document.querySelector('.overlay-screen:not(.hidden)')
+      || !!document.querySelector('#dialogue-panel:not(.hidden)');
+  }
+
   /** 由角色选择界面「开始冒险」触发，激活玩法层 */
   public startGameplay(): void {
     if (!this.orchestrator || this.gameplayStarted) return;
@@ -242,11 +251,26 @@ export class GameEngine {
    * 修复关键：先更新玩家位置，再更新相机
    */
   onRender(delta: number): void {
+    // 模态面板（背包/合成/对话/通关）打开时冻结移动与攻击
+    const modalOpen = this.isModalOpen();
+    const input = this.inputHandler.getState();
+    if (modalOpen) {
+      input.forward = false;
+      input.backward = false;
+      input.left = false;
+      input.right = false;
+      input.sprint = false;
+      input.jump = false;
+      input.attack = false;
+      input.interact = false;
+      input.sneak = false;
+    }
+
     // 1. 先更新输入和玩家控制器
-    this.cameraController.setInput(this.inputHandler.getState());
+    this.cameraController.setInput(input);
     
     if (this.playerController) {
-      this.playerController.setInput(this.inputHandler.getState());
+      this.playerController.setInput(input);
       
       // 计算相机方向向量（相机位于玩家后方的 +Z 侧，因此视线前方取反）
       const angles = this.cameraController.getSmoothedAngles();

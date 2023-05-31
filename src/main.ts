@@ -137,6 +137,11 @@ async function main() {
   engine = new GameEngine(canvas);
   await engine.init();
 
+  // 调试模式（?debug=1）：暴露引擎实例，便于自动化验证背包/任务等状态
+  if (new URLSearchParams(window.location.search).has('debug')) {
+    (window as unknown as { __borderLegends?: { engine: GameEngine } }).__borderLegends = { engine };
+  }
+
   // 创建角色选择 UI（默认显示）
   characterSelectUI = new CharacterSelectUI({
     onCharacterSelected,

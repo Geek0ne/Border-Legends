@@ -12,6 +12,8 @@ import { CollectibleSpawner } from './game/pickup/CollectibleSpawner';
 import { BOSS_DEFS } from './data/enemies/EnemyDefs';
 import { SkillManager } from './game/skills/SkillManager';
 import { SKILL_DATABASE } from './game/skills/SkillDatabase';
+import { SkillTreeProgress } from './game/skills/SkillTreeProgress';
+import { SkillTreeUI } from './ui/SkillTreeUI';
 import { SkillBarRenderer, SkillBarSlot } from './game/hud/SkillBarRenderer';
 import {
   SaveSystem, SaveData, PlayerSaveData, InventorySaveData,
@@ -21,6 +23,7 @@ import { QuestManager } from './game/quest/QuestManager';
 import { selectQuestSaveForLevel } from './game/save/QuestSaveSelection';
 import { CraftingSystem } from './game/crafting/CraftingSystem';
 import { CraftingUI } from './ui/CraftingUI';
+import { BackpackUI } from './ui/BackpackUI';
 import { NPCDef, NPC_MAP } from './data/npcs/NPCDefs';
 import {
   getLevelDef, getNextLevelId, setActiveLevelId, LevelDef, LevelId,
@@ -36,8 +39,13 @@ import { MinimapRenderer, MinimapEntity } from './game/hud/MinimapRenderer';
 import { QuestUpdateEvent, HUDState, FloatingText } from './types';
 import { LootDrop } from './types/combat';
 
-/** 技能 icon 字段为语义名，映射为 emoji 显示（避免文字在技能槽内重叠） */
+/** 技能图标映射（与 SkillIcons.ts 保持一致） */
 const SKILL_ICON_GLYPHS: Record<string, string> = {
+  heal: '💚',
+  meteor: '☄️',
+  earth: '🌍',
+  rage: '😡',
+  mana_shield: '🔷',
   sword: '⚔️',
   strike: '💥',
   whirlwind: '🌀',
@@ -78,6 +86,9 @@ export class GameOrchestrator {
   private canvas2D: HTMLCanvasElement;
   private craftingSystem: CraftingSystem;
   private craftingUI: CraftingUI;
+  private backpackUI: BackpackUI;
+  private skillTreeProgress: SkillTreeProgress;
+  private skillTreeUI: SkillTreeUI;
 
   // 运行时状态
   private isRunning: boolean = false;
@@ -156,11 +167,18 @@ export class GameOrchestrator {
     // 本关 NPC
     this.spawnLevelNPCs();
 
+    // 技能树进度（localStorage）：恢复已装备的快捷栏与已掌握技能
+    this.skillTreeProgress = new SkillTreeProgress();
+    this.skillBarKeys = this.skillTreeProgress.getBarSkills(this.skillBarKeys);
+
     // 技能栏（数字键 1-4 释放）
-    this.skillManager.batchRegisterSkills(
-      this.skillBarKeys.map((id) => SKILL_DATABASE[id]).filter(Boolean)
-    );
-    for (const id of this.skillBarKeys) this.skillManager.learnSkill(id);
+    this.skillManager.batchRegisterSkills(Object.values(SKILL_DATABASE));
+    for (const id of this.skillBarKeys) {
+      this.skillManager.learnSkill(id, Math.max(1, this.skillTreeProgress.getSkillLevel(id)));
+    }
+    for (const id of this.skillTreeProgress.getLearnedSkillIds()) {
+      this.skillManager.learnSkill(id, Math.max(1, this.skillTreeProgress.getSkillLevel(id)));
+    }
     const skillCanvas = document.createElement('canvas');
     this.skillBar = new SkillBarRenderer(skillCanvas, 384, 72);
     window.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -185,9 +203,66 @@ export class GameOrchestrator {
       (msg: string) => this.hud.showNotification(msg),
     );
     window.addEventListener('keydown', (e: KeyboardEvent) => {
-      if (e.code === 'KeyC' && !this.dialogueState) {
+      if (e.code === 'KeyC' && !this.dialogueState
+        && !this.backpackUI?.isVisible() && !this.skillTreeUI?.isVisible()) {
         this.craftingUI.toggle();
       }
+    });
+
+    // 背包界面（I 键 / 菜单入口，消耗品可直接使用）
+    this.backpackUI = new BackpackUI(this.inventorySystem, {
+      notify: (msg: string) => this.hud.showNotification(msg),
+      onConsume: (item, healAmount, manaAmount) => {
+        const st = this.hud.getState();
+        this.hud.updateState({
+          hp: Math.min(st.maxHp, st.hp + healAmount),
+          mp: Math.min(st.maxMp, st.mp + manaAmount),
+        });
+        const pos = this.getApproximatePlayerPosition();
+        if (pos && healAmount > 0) {
+          this.hud.addFloatingText(`+${healAmount}`, pos.x, pos.z, 0x66ff88);
+        }
+        if (pos && manaAmount > 0) {
+          this.hud.addFloatingText(`+${manaAmount} MP`, pos.x, pos.z, 0x66ccff);
+        }
+        this.audioSystem.playSfx('pickup');
+        console.log('[Backpack] 使用物品', item.id);
+      },
+    });
+
+    // 技能树界面（T 键 / 菜单入口）
+    this.skillTreeUI = new SkillTreeUI(this.skillTreeProgress, {
+      getPlayerLevel: () => this.hud.getState().level,
+      getBarSkills: () => [...this.skillBarKeys],
+      notify: (msg: string) => this.hud.showNotification(msg),
+      onUpgrade: (node, newLevel) => {
+        if (!node.unlocksSkillId) return;
+        const def = SKILL_DATABASE[node.unlocksSkillId];
+        if (!def) return;
+        this.skillManager.registerSkill(def);
+        this.skillManager.learnSkill(def.id, Math.max(1, newLevel));
+        this.audioSystem.playSfx('skill');
+        console.log('[SkillTree]', def.id, 'Lv.' + Math.max(1, newLevel));
+      },
+      onEquipSkill: (skillId, slot) => {
+        const def = SKILL_DATABASE[skillId];
+        if (!def) return;
+        if (!this.skillManager.getSkill(skillId)) this.skillManager.registerSkill(def);
+        this.skillManager.learnSkill(skillId, Math.max(1, this.skillTreeProgress.getSkillLevel(skillId)));
+        // 同一技能已在其它槽位时交换，避免重复占用
+        const existing = this.skillBarKeys.indexOf(skillId);
+        if (existing >= 0 && existing !== slot) {
+          const displaced = this.skillBarKeys[slot];
+          this.skillBarKeys[slot] = skillId;
+          this.skillBarKeys[existing] = displaced;
+          this.skillTreeProgress.setBarSkill(slot, skillId);
+          this.skillTreeProgress.setBarSkill(existing, displaced);
+        } else {
+          this.skillBarKeys[slot] = skillId;
+          this.skillTreeProgress.setBarSkill(slot, skillId);
+        }
+        this.audioSystem.playSfx('menu');
+      },
     });
 
     // 小地图（离屏画布，合入 HUD 叠加层）
@@ -825,10 +900,30 @@ export class GameOrchestrator {
       return;
     }
 
-    // 合成面板打开时屏蔽战斗/交互
-    if (this.craftingUI.isVisible()) return;
+    // 背包面板打开时：I / Esc 关闭，其余输入屏蔽（避免边看背包边挥剑）
+    if (this.backpackUI.isVisible()) {
+      if (input.inventory || input.menu) this.backpackUI.hide();
+      return;
+    }
 
-    // TODO: 将输入传递给玩家控制器
+    // 技能树打开时：T / Esc 关闭，其余输入屏蔽
+    if (this.skillTreeUI.isVisible()) {
+      if (input.skillTree || input.menu) this.skillTreeUI.hide();
+      return;
+    }
+
+    // 合成面板打开时屏蔽战斗/交互，Esc 可关闭
+    if (this.craftingUI.isVisible()) {
+      if (input.menu) this.craftingUI.hide();
+      return;
+    }
+
+    if (input.skillTree) {
+      this.skillTreeUI.toggle();
+      this.audioSystem.playSfx('menu');
+      return;
+    }
+
     if (input.attack) {
       this.performAttack();
     }
@@ -1072,7 +1167,10 @@ export class GameOrchestrator {
    * 切换背包
    */
   private toggleInventory(): void {
-    this.hud.setCombatState(!this.hud.getState().isCombat);
+    this.backpackUI.toggle();
+    if (this.backpackUI.isVisible()) {
+      this.audioSystem.playSfx('menu');
+    }
   }
 
   /**
@@ -1097,6 +1195,7 @@ export class GameOrchestrator {
   public getPickupSystem(): PickupSystem { return this.pickupSystem; }
   public getSceneManager(): SceneManager { return this.sceneManager; }
   public getInventorySystem(): InventorySystem { return this.inventorySystem; }
+  public getSkillBarSkillIds(): string[] { return [...this.skillBarKeys]; }
   public getInputManager(): InputManager { return this.inputManager; }
   public getAudioSystem(): AudioSystem { return this.audioSystem; }
   public setPaused(p: boolean): void { this.isPaused = p; }

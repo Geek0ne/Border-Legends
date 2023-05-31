@@ -52,6 +52,10 @@ export class InputHandler {
     });
 
     window.addEventListener('mousedown', (e) => {
+      // 点击 UI 面板（背包/合成等）不应触发攻击
+      const target = e.target as HTMLElement | null;
+      const onGameCanvas = target?.id === 'game-canvas';
+      if (e.button === 0 && !onGameCanvas && !document.pointerLockElement) return;
       this.mouse.buttons |= (1 << e.button);
       this.updateState();
     });

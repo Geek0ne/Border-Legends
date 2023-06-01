@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { Noise2D } from './Noise';
+import { batchWithVertexColor } from './BatchUtils';
 
 export interface VegetationHandle {
   group: THREE.Group;
@@ -216,7 +217,8 @@ export function scatterVegetation(
   heightAt: (x: number, z: number) => number,
   seed: number = 7
 ): VegetationHandle {
-  const group = new THREE.Group();
+  // 树木 + 灌木（参与投影）与花草分开收集，便于合并时控制阴影
+  const treeGroup = new THREE.Group();
   const noise = new Noise2D(seed);
   const area = 200;
 
@@ -231,7 +233,7 @@ export function scatterVegetation(
     const tree = Math.random() < 0.55 ? createPine(scale) : createLeafyTree(scale);
     tree.position.set(x, y - 0.05, z);
     tree.rotation.y = Math.random() * Math.PI * 2;
-    group.add(tree);
+    treeGroup.add(tree);
   }
 
   // 灌木
@@ -243,15 +245,31 @@ export function scatterVegetation(
     if (y > 7) continue;
     const bush = createBush(0.8 + Math.random() * 0.9);
     bush.position.set(x, y, z);
-    group.add(bush);
+    treeGroup.add(bush);
   }
 
-  group.add(createGrassField(heightAt, area * 0.92));
-  group.add(createFlowers(heightAt, area * 0.7));
+  const flowerGroup = createFlowers(heightAt, area * 0.7);
+  const grass = createGrassField(heightAt, area * 0.92);
 
-  scene.add(group);
+  // 顶点色合并：90 棵树 + 45 灌木 + 花草从数百 draw call 降到约 10 个分块网格
+  const vegMaterial = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.9,
+    flatShading: true,
+  });
+  const root = new THREE.Group();
+  root.name = 'vegetation';
+  root.add(batchWithVertexColor(treeGroup, vegMaterial, {
+    chunkSize: 60, castShadow: true, receiveShadow: true,
+  }));
+  root.add(batchWithVertexColor(flowerGroup, vegMaterial, {
+    chunkSize: 72, castShadow: false, receiveShadow: false,
+  }));
+  root.add(grass);
+
+  scene.add(root);
   return {
-    group,
+    group: root,
     update(delta: number): void {
       windUniform.value += delta;
     },

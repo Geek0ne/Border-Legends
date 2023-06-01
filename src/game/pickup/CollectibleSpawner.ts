@@ -3,6 +3,7 @@
  * 矿石/草药/松果三类采集点：贴地放置、待机浮动、采集后定时重生
  */
 import * as THREE from 'three';
+import { mergeGroupMeshes } from '../environment/BatchUtils';
 
 export interface Collectible {
   id: number;
@@ -220,6 +221,7 @@ export class CollectibleSpawner {
     const allDefs = [...DEFS, ...JUNGLE_DEFS, ...CITY_DEFS];
     const def = allDefs.find((d) => d.itemId === spec.itemId) ?? this.defs[0];
     const mesh = def.build();
+    mergeGroupMeshes(mesh);
     mesh.position.set(spec.x, spec.y, spec.z);
     mesh.rotation.y = Math.random() * Math.PI * 2;
     this.scene.add(mesh);
@@ -245,6 +247,7 @@ export class CollectibleSpawner {
     const z = (Math.random() - 0.5) * area;
     const y = this.heightAt(x, z);
     const mesh = def.build();
+    mergeGroupMeshes(mesh);
     mesh.position.set(x, y, z);
     mesh.rotation.y = Math.random() * Math.PI * 2;
     this.scene.add(mesh);

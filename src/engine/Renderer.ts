@@ -16,6 +16,8 @@ export class Renderer {
   private onRenderCallback: ((delta: number) => void) | null = null;
   private animationId: number | null = null;
   private isRunning: boolean = false;
+  /** 上一帧渲染统计（draw calls / 三角形数） */
+  private lastStats = { calls: 0, triangles: 0 };
 
   constructor(canvas: HTMLCanvasElement) {
     // 创建场景
@@ -145,7 +147,14 @@ export class Renderer {
 
     // 渲染场景
     this.renderer.render(this.scene, this.camera);
+    const info = this.renderer.info.render;
+    this.lastStats = { calls: info.calls, triangles: info.triangles };
   };
+
+  /** 上一帧渲染统计 */
+  public getLastRenderStats(): { calls: number; triangles: number } {
+    return { ...this.lastStats };
+  }
 
   // ==================== Getters ====================
   public getScene(): THREE.Scene { return this.scene; }

@@ -12,6 +12,7 @@ import {
   MECH_GUARD_DEF, MUTANT_DEF, PHANTOM_DEF,
 } from '../../data/enemies/EnemyDefs';
 import { EnemyManager, EnemyInstance } from './EnemyManager';
+import { mergeGroupMeshes } from '../environment/BatchUtils';
 
 const M = {
   bone: new THREE.MeshStandardMaterial({ color: 0xe6e0cf, roughness: 0.85, flatShading: true }),
@@ -598,6 +599,8 @@ export function buildEnemyMesh(def: EnemyDef): THREE.Group {
       g.position.y = (g.userData.baseY ?? g.position.y) + bob * 0.025;
     }
   };
+  // 合并身体部件：每个材质一次 draw call（待机动画只作用于根节点，合并安全）
+  mergeGroupMeshes(g);
   return g;
 }
 

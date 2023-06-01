@@ -219,9 +219,11 @@ export class GameEngine {
       .filter((k) => input[k]).join(',') || '-';
     const charYaw = this.playerController?.getCharacter().getRoot().rotation.y ?? 0;
     const camYaw = this.cameraController.getSmoothedAngles().yaw;
+    const renderInfo = this.renderer.getLastRenderStats();
     this.debugEl.textContent =
       `pos ${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)} | grounded ${grounded} | ${state}`
-      + ` | input ${keys} | charYaw ${charYaw.toFixed(2)} | camYaw ${camYaw.toFixed(2)}`;
+      + ` | input ${keys} | charYaw ${charYaw.toFixed(2)} | camYaw ${camYaw.toFixed(2)}`
+      + ` | calls ${renderInfo.calls} | tris ${renderInfo.triangles}`;
   }
 
   private onOverlayResize = (): void => {

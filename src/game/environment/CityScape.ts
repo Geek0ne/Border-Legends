@@ -3,6 +3,7 @@
  * 建筑群 / 霓虹灯牌 / 高架轨道 / 路灯 / 残骸 / 可站立平台
  */
 import * as THREE from 'three';
+import { batchByMaterial } from './BatchUtils';
 
 export interface CityScapeHandle {
   /** 每帧驱动霓虹闪烁 */
@@ -31,10 +32,27 @@ const WINDOW_MATS = [
 
 const NEON_COLORS = [0xff3b8d, 0x3bf0ff, 0xb46bff, 0xffd23b];
 
+/** 共享信标材质：所有楼顶信标合并后统一闪烁 */
+const BEACON_MAT = new THREE.MeshStandardMaterial({
+  color: 0xff6b8d, emissive: 0xff2b6b, emissiveIntensity: 1.4,
+});
+
+/** 霓虹材质按颜色共享，便于合并 draw call */
+const NEON_MAT_MAP = new Map<number, THREE.MeshStandardMaterial>();
+function getNeonMaterial(color: number, intensity: number): THREE.MeshStandardMaterial {
+  const existing = NEON_MAT_MAP.get(color);
+  if (existing) return existing;
+  const mat = new THREE.MeshStandardMaterial({
+    color, emissive: color, emissiveIntensity: intensity,
+  });
+  NEON_MAT_MAP.set(color, mat);
+  return mat;
+}
+
 export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): CityScapeHandle {
   const heightAt = opts.heightAt;
   const group = new THREE.Group();
-  const neonMaterials: THREE.MeshStandardMaterial[] = [];
+  const neonMaterials = new Set<THREE.MeshStandardMaterial>();
   const colliders: THREE.Mesh[] = [];
 
   // ====== 高层建筑环 ======
@@ -74,22 +92,15 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
     }
 
     // 楼顶信标
-    const beaconMat = new THREE.MeshStandardMaterial({
-      color: 0xff6b8d, emissive: 0xff2b6b, emissiveIntensity: 1.4,
-    });
-    neonMaterials.push(beaconMat);
-    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), beaconMat);
+    neonMaterials.add(BEACON_MAT);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.16, 6, 5), BEACON_MAT);
     beacon.position.set(x, heightAt(x, z) + h + 0.3, z);
     group.add(beacon);
 
     // 部分建筑挂霓虹竖牌
     if (i % 3 === 0) {
-      const neonMat = new THREE.MeshStandardMaterial({
-        color: NEON_COLORS[i % NEON_COLORS.length],
-        emissive: NEON_COLORS[i % NEON_COLORS.length],
-        emissiveIntensity: 1.1,
-      });
-      neonMaterials.push(neonMat);
+      const neonMat = getNeonMaterial(NEON_COLORS[i % NEON_COLORS.length], 1.1);
+      neonMaterials.add(neonMat);
       const sign = new THREE.Mesh(new THREE.BoxGeometry(0.3, h * 0.45, 0.12), neonMat);
       sign.position.set(
         x + Math.sin(angle + Math.PI / 2) * (d / 2 + 0.12),
@@ -135,12 +146,8 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
       strip.lookAt(0, wy, 0);
       group.add(strip);
     }
-    const neonMat = new THREE.MeshStandardMaterial({
-      color: NEON_COLORS[(i + 1) % NEON_COLORS.length],
-      emissive: NEON_COLORS[(i + 1) % NEON_COLORS.length],
-      emissiveIntensity: 1.3,
-    });
-    neonMaterials.push(neonMat);
+    const neonMat = getNeonMaterial(NEON_COLORS[(i + 1) % NEON_COLORS.length], 1.3);
+    neonMaterials.add(neonMat);
     const sign = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.35, 0.1), neonMat);
     const signY = baseY + h * 0.62;
     sign.position.set(
@@ -174,7 +181,7 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
   const railStrip = new THREE.Mesh(new THREE.BoxGeometry(150, 0.08, 0.12), railGlow);
   railStrip.position.set(0, trackY + 0.28, -30.9);
   group.add(railStrip);
-  neonMaterials.push(railGlow);
+  neonMaterials.add(railGlow);
 
   // ====== 广场路灯 ======
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x2a2a30, roughness: 0.7, metalness: 0.5 });
@@ -233,15 +240,20 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
     group.add(edge);
   }
 
-  scene.add(group);
+  // 合并建筑/窗户/灯带等静态网格；平台方块保留独立网格作为地面碰撞体
+  scene.add(batchByMaterial(group, {
+    chunkSize: 80,
+    skip: new Set<THREE.Object3D>(colliders),
+  }));
 
+  const neonList = Array.from(neonMaterials);
   let time = 0;
   return {
     colliders,
     update(delta: number): void {
       time += delta;
-      for (let i = 0; i < neonMaterials.length; i++) {
-        const mat = neonMaterials[i];
+      for (let i = 0; i < neonList.length; i++) {
+        const mat = neonList[i];
         const flicker = 0.85 + Math.sin(time * (3 + i * 0.7) + i) * 0.18;
         mat.emissiveIntensity = Math.max(0.3, flicker);
       }

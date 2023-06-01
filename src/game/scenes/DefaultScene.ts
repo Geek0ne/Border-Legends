@@ -21,6 +21,8 @@ export class DefaultScene extends Scene {
   private env: EnvironmentHandle | null = null;
   private water: JungleWaterHandle | null = null;
   private level: LevelDef;
+  /** 收集品标记缓存，避免每帧遍历整个场景 */
+  private collectibleMarkers: THREE.Mesh[] = [];
 
   constructor(scene: THREE.Scene, camera: THREE.PerspectiveCamera, levelId: LevelId = 'mountain_pass') {
     super(scene, camera, getLevelDef(levelId).scene);
@@ -155,6 +157,7 @@ export class DefaultScene extends Scene {
       marker.position.set(m.x, groundY(m.x, m.z) + 1, m.z);
       marker.scale.y = 1.6;
       this.scene.add(marker);
+      this.collectibleMarkers.push(marker);
 
       // 标签
       const canvas = document.createElement('canvas');
@@ -232,18 +235,15 @@ export class DefaultScene extends Scene {
     // 沼泽/瀑布动画
     this.water?.update(delta);
 
-    // 收集品标记上下浮动动画
+    // 收集品标记上下浮动动画（只遍历缓存的标记，避免全场景 traverse）
     const time = this.clock.getElapsedTime() || 0;
-    this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
-        if (obj.material.emissive && obj.material.emissive.getHex() === 0xffff00) {
-          const baseY = this.env ? this.env.heightAt(obj.position.x, obj.position.z) + 1 : 1;
-          obj.position.y = baseY + Math.sin(time * 2 + obj.position.x) * 0.3;
-          obj.rotation.y += delta * 1.2;
-          obj.material.opacity = 0.7 + Math.sin(time * 3 + obj.position.z) * 0.15;
-        }
-      }
-    });
+    for (const marker of this.collectibleMarkers) {
+      const baseY = this.env ? this.env.heightAt(marker.position.x, marker.position.z) + 1 : 1;
+      marker.position.y = baseY + Math.sin(time * 2 + marker.position.x) * 0.3;
+      marker.rotation.y += delta * 1.2;
+      const mat = marker.material as THREE.MeshStandardMaterial;
+      mat.opacity = 0.7 + Math.sin(time * 3 + marker.position.z) * 0.15;
+    }
   }
 
   /**

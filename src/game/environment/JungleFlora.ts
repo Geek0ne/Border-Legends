@@ -3,6 +3,7 @@
  * 棕榈树 / 巨型蕨类 / 发光蘑菇 / 遗迹石柱，贴合地形散布
  */
 import * as THREE from 'three';
+import { batchByMaterial, applyWindSway, swayUniform } from './BatchUtils';
 
 export interface JungleFloraHandle {
   update(delta: number): void;
@@ -21,6 +22,11 @@ const MAT = {
     color: 0x76e0ff, emissive: 0x2ba6c9, emissiveIntensity: 0.9, roughness: 0.4,
   }),
 };
+
+// 合并后仍保留风吹摆动（顶点 shader，无额外 draw call）
+applyWindSway(MAT.frond, 0.022);
+applyWindSway(MAT.frondDark, 0.022);
+applyWindSway(MAT.fern, 0.018);
 
 function buildPalm(height: number, lean: number): THREE.Group {
   const g = new THREE.Group();
@@ -349,7 +355,6 @@ export function scatterJungleFlora(
 ): JungleFloraHandle {
   const group = new THREE.Group();
   const area = 190;
-  const swayers: Array<{ crown: THREE.Object3D; phase: number; amp: number }> = [];
 
   // 棕榈树
   for (let i = 0; i < 18; i++) {
@@ -362,8 +367,6 @@ export function scatterJungleFlora(
     palm.position.set(x, y, z);
     palm.rotation.y = Math.random() * Math.PI * 2;
     group.add(palm);
-    const crown = palm.userData.crown as THREE.Object3D | undefined;
-    if (crown) swayers.push({ crown, phase: Math.random() * Math.PI * 2, amp: 0.02 + Math.random() * 0.02 });
   }
 
   // 巨型蕨类
@@ -401,14 +404,12 @@ export function scatterJungleFlora(
     group.add(ruin);
   }
 
-  scene.add(group);
+  // 按材质 + 区块合并，丛林植被从数百 draw call 降到约 10-20 个
+  scene.add(batchByMaterial(group, { chunkSize: 60 }));
 
   return {
-    update(_delta: number): void {
-      const t = performance.now() * 0.001;
-      for (const s of swayers) {
-        s.crown.rotation.z = Math.sin(t * 0.9 + s.phase) * s.amp;
-      }
+    update(delta: number): void {
+      swayUniform.value += delta;
     },
   };
 }

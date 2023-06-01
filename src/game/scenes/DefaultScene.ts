@@ -13,6 +13,7 @@ import { buildEnvironment, EnvironmentHandle } from '../environment/EnvironmentB
 import { createVineClimbSpots, createSwampPools, createWaterfalls, JungleWaterHandle } from '../environment/JungleFlora';
 import { ClimbZone, SlowZone } from '../character/PlayerController';
 import { getLevelDef, LevelDef, LevelId } from '../../data/levels/LevelDefs';
+import { isTouchDevice } from '../../utils';
 
 export class DefaultScene extends Scene {
   private groundDetector: GroundDetector = new GroundDetector();
@@ -116,8 +117,9 @@ export class DefaultScene extends Scene {
       config.environment.directionalLight.position[2]
     );
     dirLight.castShadow = true;
-    dirLight.shadow.mapSize.width = 2048;
-    dirLight.shadow.mapSize.height = 2048;
+    const shadowSize = isTouchDevice() ? 1024 : 2048;
+    dirLight.shadow.mapSize.width = shadowSize;
+    dirLight.shadow.mapSize.height = shadowSize;
     dirLight.shadow.camera.near = 0.5;
     dirLight.shadow.camera.far = 200;
     dirLight.shadow.camera.left = -80;

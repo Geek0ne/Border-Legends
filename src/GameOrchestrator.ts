@@ -38,6 +38,7 @@ import { CombatFeedback } from './game/effects/CombatFeedback';
 import { MinimapRenderer, MinimapEntity } from './game/hud/MinimapRenderer';
 import { QuestUpdateEvent, HUDState, FloatingText } from './types';
 import { LootDrop } from './types/combat';
+import { isTouchDevice } from './utils';
 
 /** 技能图标映射（与 SkillIcons.ts 保持一致） */
 const SKILL_ICON_GLYPHS: Record<string, string> = {
@@ -758,17 +759,20 @@ export class GameOrchestrator {
     this.floatingTextRenderer.render();
     const ctx2d = this.canvas2D.getContext('2d');
     if (!ctx2d) return;
-    // 小地图叠加到 HUD 左下角
-    if (this.minimap) {
-      ctx2d.drawImage(this.minimap.getCanvas(), 16, this.canvas2D.height - 196);
-    }
-    // 技能栏叠加到 HUD 底部居中
-    if (this.skillBar) {
-      ctx2d.drawImage(
-        this.skillBar.getCanvas(),
-        (this.canvas2D.width - 384) / 2,
-        this.canvas2D.height - 88
-      );
+    // 移动端屏幕空间有限，小地图与键位技能栏让位给触控按钮
+    if (!isTouchDevice()) {
+      // 小地图叠加到 HUD 左下角
+      if (this.minimap) {
+        ctx2d.drawImage(this.minimap.getCanvas(), 16, this.canvas2D.height - 196);
+      }
+      // 技能栏叠加到 HUD 底部居中
+      if (this.skillBar) {
+        ctx2d.drawImage(
+          this.skillBar.getCanvas(),
+          (this.canvas2D.width - 384) / 2,
+          this.canvas2D.height - 88
+        );
+      }
     }
   }
 
@@ -1196,6 +1200,13 @@ export class GameOrchestrator {
   public getSceneManager(): SceneManager { return this.sceneManager; }
   public getInventorySystem(): InventorySystem { return this.inventorySystem; }
   public getSkillBarSkillIds(): string[] { return [...this.skillBarKeys]; }
+  /** 触屏攻击按钮触发一次攻击结算 */
+  public triggerAttack(): void { this.performAttack(); }
+  /** 触屏技能槽（0-3）释放对应技能 */
+  public castSkillBySlot(slot: number): void {
+    const id = this.skillBarKeys[slot];
+    if (id) this.castSkill(id);
+  }
   public getInputManager(): InputManager { return this.inputManager; }
   public getAudioSystem(): AudioSystem { return this.audioSystem; }
   public setPaused(p: boolean): void { this.isPaused = p; }

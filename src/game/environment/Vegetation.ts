@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { Noise2D } from './Noise';
 import { batchWithVertexColor } from './BatchUtils';
+import { isTouchDevice } from '../../utils';
 
 export interface VegetationHandle {
   group: THREE.Group;
@@ -155,7 +156,8 @@ function createGrassField(heightAt: (x: number, z: number) => number, area: numb
     );
   };
 
-  const count = 4200;
+  // 移动端减少草叶实例数量
+  const count = isTouchDevice() ? 2200 : 4200;
   const grass = new THREE.InstancedMesh(blade, mat, count);
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();

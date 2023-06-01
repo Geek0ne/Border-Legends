@@ -84,6 +84,14 @@ export function generateId(): string {
 }
 
 /**
+ * 是否触屏设备（手机 / 平板）
+ */
+export function isTouchDevice(): boolean {
+  return typeof window !== 'undefined'
+    && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+}
+
+/**
  * 防抖
  */
 export function debounce<T extends (...args: any[]) => any>(

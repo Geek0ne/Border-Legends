@@ -27,6 +27,10 @@ export class InputHandler {
     sneak: false,
   };
 
+  // ===== 触屏虚拟输入 =====
+  private virtualMove = { x: 0, y: 0 };
+  private virtualButtons = { attack: false, jump: false, sprint: false };
+
   constructor() {
     this.bindEvents();
     this.updateState();
@@ -84,20 +88,36 @@ export class InputHandler {
   private resetAll(): void {
     this.keys.clear();
     this.mouse.buttons = 0;
+    this.virtualMove = { x: 0, y: 0 };
+    this.virtualButtons = { attack: false, jump: false, sprint: false };
     this.updateState();
   }
 
   private updateState(): void {
-    this.state.forward = this.keys.has('KeyW') || this.keys.has('ArrowUp');
-    this.state.backward = this.keys.has('KeyS') || this.keys.has('ArrowDown');
-    this.state.left = this.keys.has('KeyA') || this.keys.has('ArrowLeft');
-    this.state.right = this.keys.has('KeyD') || this.keys.has('ArrowRight');
-    this.state.sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
-    this.state.jump = this.keys.has('Space');
-    this.state.attack = (this.mouse.buttons & 1) !== 0;
+    const move = this.virtualMove;
+    this.state.forward = this.keys.has('KeyW') || this.keys.has('ArrowUp') || move.y > 0.3;
+    this.state.backward = this.keys.has('KeyS') || this.keys.has('ArrowDown') || move.y < -0.3;
+    this.state.left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || move.x < -0.3;
+    this.state.right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || move.x > 0.3;
+    this.state.sprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.virtualButtons.sprint;
+    this.state.jump = this.keys.has('Space') || this.virtualButtons.jump;
+    this.state.attack = (this.mouse.buttons & 1) !== 0 || this.virtualButtons.attack;
     this.state.interact = this.keys.has('KeyE');
     this.state.menu = this.keys.has('Escape') || this.keys.has('Tab');
     this.state.sneak = this.keys.has('ControlLeft') || this.keys.has('ControlRight');
+  }
+
+  /** 触屏摇杆：x 向右，y 向前（范围 -1..1） */
+  public setVirtualMove(x: number, y: number): void {
+    this.virtualMove.x = Math.max(-1, Math.min(1, x));
+    this.virtualMove.y = Math.max(-1, Math.min(1, y));
+    this.updateState();
+  }
+
+  /** 触屏按钮 */
+  public setVirtualButton(name: 'attack' | 'jump' | 'sprint', pressed: boolean): void {
+    this.virtualButtons[name] = pressed;
+    this.updateState();
   }
 
   public getState(): InputState {

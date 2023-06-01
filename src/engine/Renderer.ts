@@ -5,6 +5,7 @@
 
 import * as THREE from 'three';
 import { SceneConfig } from '../types';
+import { isTouchDevice } from '../utils';
 
 export class Renderer {
   private scene: THREE.Scene;
@@ -33,14 +34,15 @@ export class Renderer {
     this.camera.position.set(0, 5, 10);
     this.camera.lookAt(0, 0, 0);
 
-    // 创建渲染器
+    // 创建渲染器（移动端关闭 MSAA 并限制像素比，降低 GPU 压力）
+    const touch = isTouchDevice();
     this.renderer = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !touch,
       alpha: false,
     });
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, touch ? 1.5 : 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;

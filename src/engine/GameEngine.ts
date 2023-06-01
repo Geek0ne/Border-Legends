@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import { Renderer } from './Renderer';
 import { CameraController } from './CameraController';
 import { InputHandler } from './InputHandler';
+import { TouchControls } from './TouchControls';
 import { Scene } from '../game/scenes/Scene';
 import { DefaultScene } from '../game/scenes/DefaultScene';
 import { PlayerController, PlayerEvent, PlayerAttackEvent } from '../game/character/PlayerController';
@@ -35,6 +36,7 @@ export class GameEngine {
   private player: THREE.Object3D;
   private playerController: PlayerController | null = null;
   private isRunning: boolean = false;
+  private touchControls: TouchControls | null = null;
 
   // ===== 玩法层（敌人/任务/战斗反馈/存档/技能） =====
   private orchestrator: GameOrchestrator | null = null;
@@ -64,6 +66,25 @@ export class GameEngine {
 
     // 创建输入处理器
     this.inputHandler = new InputHandler();
+
+    // 移动端触控：摇杆移动 / 右侧拖动视角 / 攻击跳跃互动按钮
+    this.touchControls = new TouchControls({
+      onMove: (x, y) => this.inputHandler.setVirtualMove(x, y),
+      onLook: (dx, dy) => this.cameraController.onMouseMove(dx * 1.6, dy * 1.6),
+      onButton: (name, pressed) => {
+        if (name === 'interact') {
+          if (pressed) this.synthesizeKey('KeyE', 'e');
+          return;
+        }
+        if (name === 'attack') {
+          this.inputHandler.setVirtualButton('attack', pressed);
+          if (pressed) this.orchestrator?.triggerAttack();
+          return;
+        }
+        this.inputHandler.setVirtualButton('jump', pressed);
+      },
+      onSkill: (slot) => this.orchestrator?.castSkillBySlot(slot),
+    });
 
     // 创建相机控制器
     this.cameraController = new CameraController(
@@ -232,6 +253,12 @@ export class GameEngine {
     this.fxCanvas.height = window.innerHeight;
     this.orchestrator.resizeOverlay(window.innerWidth, window.innerHeight);
   };
+
+  /** 触屏按钮 → 合成键盘事件（供玩法层 InputManager 消费） */
+  private synthesizeKey(code: string, key: string): void {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true }));
+  }
 
   /** 是否有模态界面打开（选人 / 背包 / 合成 / 通关 / 对话） */
   private isModalOpen(): boolean {

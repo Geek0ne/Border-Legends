@@ -457,6 +457,21 @@ export class PlayerController {
     this.cameraAngleY = angleY;
   }
 
+  /** 死亡复活：重置位置、速度与动作状态 */
+  public respawnAt(x: number, y: number, z: number): void {
+    this.character.getRoot().position.set(x, y, z);
+    this.physics.velocity.set(0, 0, 0);
+    this.physics.isGrounded = true;
+    this.physics.isJumping = false;
+    this.isClimbing = false;
+    this._isRolling = false;
+    this._isSprinting = false;
+    this._isSneaking = false;
+    this._isJumping = false;
+    this.character.setState(CharacterState.IDLE);
+    this.character.resetStateTime();
+  }
+
   public getPhysics(): PlayerPhysics { return { ...this.physics }; }
   public getCharacter(): CharacterModel { return this.character; }
   public getCameraAngleY(): number { return this.cameraAngleY; }

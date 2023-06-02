@@ -84,6 +84,7 @@ export class GameOrchestrator {
   private ambientAudio: AmbientAudio = new AmbientAudio();
   private combatFeedback: CombatFeedback;
   private minimap: MinimapRenderer | null = null;
+  private minimapVisible: boolean = true;
   private canvas2D: HTMLCanvasElement;
   private craftingSystem: CraftingSystem;
   private craftingUI: CraftingUI;
@@ -97,6 +98,8 @@ export class GameOrchestrator {
   private currentScene: THREE.Scene | null = null;
   /** 玩家位置提供者（由引擎注入，默认退回相机位置） */
   private playerPositionProvider: (() => { x: number; z: number }) | null = null;
+  /** 死亡复活回调（由引擎注入，回到关卡出生点） */
+  private respawnPlayerHandler: (() => void) | null = null;
   /** 已上报过的地点，避免每帧重复上报 */
   private visitedLocations: Set<string> = new Set();
   /** 任务面板最近一次渲染的版本号（0 = 未渲染） */
@@ -107,6 +110,8 @@ export class GameOrchestrator {
   private bossSpawned: boolean = false;
   /** 是否读到过存档 */
   private loadedSave: boolean = false;
+  /** 主动读取存档时跳过关闭前自动保存 */
+  private skipSaveOnUnload: boolean = false;
 
   // NPC 与对话
   private npcs: Array<{ def: NPCDef; mesh: THREE.Group; marker: THREE.Mesh | null }> = [];
@@ -302,9 +307,12 @@ export class GameOrchestrator {
       dialoguePanel.addEventListener('click', () => this.advanceDialogue());
     }
 
-    // 存档：启动加载 + 关闭前保存
+    // 存档：启动加载 + 关闭前保存（读取存档时跳过，避免覆盖旧档）
     this.restoreGame();
-    window.addEventListener('beforeunload', () => this.persistGame());
+    window.addEventListener('beforeunload', () => {
+      if (!this.skipSaveOnUnload) this.persistGame();
+    });
+    this.setupMenuButtons();
 
     this.hud.setOnUpdate((state: HUDState) => {
       this.updateHUD(state);
@@ -364,6 +372,22 @@ export class GameOrchestrator {
     this.enemyManager.setPlayerStealth(stealth);
   }
 
+  /** 注入死亡复活处理（回到关卡出生点） */
+  public setRespawnPlayerHandler(handler: () => void): void {
+    this.respawnPlayerHandler = handler;
+  }
+
+  /** 玩家倒地：清空负状态并回到出生点 */
+  private handlePlayerDeath(): void {
+    this.hud.updateState({ hp: this.hud.getState().maxHp });
+    this.hud.clearCombo();
+    this.poisonRemaining = 0;
+    this.poisonDps = 0;
+    this.poisonAccum = 0;
+    this.respawnPlayerHandler?.();
+    this.hud.showNotification('你被击倒了……已在营地复活');
+  }
+
   /**
    * 由引擎主循环调用的单帧更新
    */
@@ -380,6 +404,12 @@ export class GameOrchestrator {
     const input = this.inputManager.poll();
     if (input) {
       this.handleInput(input, delta);
+    }
+
+    // 背包/技能树/合成/对话/菜单打开时暂停世界，避免翻背包时被怪物击杀
+    if (this.isUiPaused()) {
+      this.hud.tick(delta);
+      return;
     }
 
     // 每 60 秒自动存档
@@ -439,9 +469,7 @@ export class GameOrchestrator {
       }
 
       if (newHp <= 0) {
-        this.hud.updateState({ hp: st.maxHp });
-        this.hud.clearCombo();
-        this.hud.showNotification('你被击倒了……在营地复活');
+        this.handlePlayerDeath();
       }
     }
 
@@ -457,10 +485,7 @@ export class GameOrchestrator {
         this.hud.updateState({ hp: newHp });
         this.hud.addFloatingText(`-${dmg}`, playerPos?.x ?? 0, playerPos?.z ?? 0, 0x7cfc00);
         if (newHp <= 0) {
-          this.hud.updateState({ hp: st.maxHp });
-          this.hud.clearCombo();
-          this.poisonRemaining = 0;
-          this.hud.showNotification('毒发倒地……在营地复活');
+          this.handlePlayerDeath();
         }
       }
       if (this.poisonRemaining <= 0) {
@@ -762,7 +787,7 @@ export class GameOrchestrator {
     // 移动端屏幕空间有限，小地图与键位技能栏让位给触控按钮
     if (!isTouchDevice()) {
       // 小地图叠加到 HUD 左下角
-      if (this.minimap) {
+      if (this.minimap && this.minimapVisible) {
         ctx2d.drawImage(this.minimap.getCanvas(), 16, this.canvas2D.height - 196);
       }
       // 技能栏叠加到 HUD 底部居中
@@ -901,6 +926,12 @@ export class GameOrchestrator {
       } else if (input.menu) {
         this.closeDialogue();
       }
+      return;
+    }
+
+    // 菜单打开时：Esc / P 关闭，其余输入屏蔽
+    if (this.isMenuOpen()) {
+      if (input.menu) this.toggleMenu();
       return;
     }
 
@@ -1177,19 +1208,66 @@ export class GameOrchestrator {
     }
   }
 
+  /** 背包 / 技能树 / 合成 / 对话 / 菜单是否暂停世界 */
+  private isUiPaused(): boolean {
+    return this.backpackUI.isVisible()
+      || this.skillTreeUI.isVisible()
+      || this.craftingUI.isVisible()
+      || this.isMenuOpen()
+      || !!this.dialogueState;
+  }
+
   /**
-   * 切换小地图
+   * 切换小地图（Canvas 叠加层）
    */
   private toggleMap(): void {
-    const minimap = document.getElementById('minimap');
-    if (minimap) minimap.classList.toggle('hidden');
+    this.minimapVisible = !this.minimapVisible;
+    this.hud.showNotification(this.minimapVisible ? '小地图已显示' : '小地图已隐藏');
+  }
+
+  private isMenuOpen(): boolean {
+    const menu = document.getElementById('menu-overlay');
+    return !!menu && !menu.classList.contains('hidden');
+  }
+
+  private hideMenu(): void {
+    document.getElementById('menu-overlay')?.classList.add('hidden');
   }
 
   /**
    * 切换菜单
    */
   private toggleMenu(): void {
-    this.hud.setCombatState(!this.hud.getState().isCombat);
+    const menu = document.getElementById('menu-overlay');
+    if (!menu) return;
+    if (menu.classList.contains('hidden')) {
+      if (document.pointerLockElement) document.exitPointerLock();
+      menu.classList.remove('hidden');
+    } else {
+      menu.classList.add('hidden');
+    }
+    this.audioSystem.playSfx('menu');
+  }
+
+  /** 菜单按钮：地图 / 保存 / 读取 / 退出 */
+  private setupMenuButtons(): void {
+    document.getElementById('btn-map')?.addEventListener('click', () => {
+      this.toggleMap();
+      this.hideMenu();
+    });
+    document.getElementById('btn-save')?.addEventListener('click', () => {
+      this.persistGame();
+      this.hud.showNotification('游戏已保存');
+      this.hideMenu();
+    });
+    document.getElementById('btn-load')?.addEventListener('click', () => {
+      this.skipSaveOnUnload = true;
+      this.hud.showNotification('正在读取存档…');
+      window.setTimeout(() => window.location.reload(), 200);
+    });
+    document.getElementById('btn-quit')?.addEventListener('click', () => {
+      window.location.assign(window.location.pathname);
+    });
   }
 
   // 快捷访问方法

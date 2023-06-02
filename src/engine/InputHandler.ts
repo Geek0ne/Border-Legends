@@ -31,6 +31,13 @@ export class InputHandler {
   private virtualMove = { x: 0, y: 0 };
   private virtualButtons = { attack: false, jump: false, sprint: false };
 
+  // ===== 左键点击 / 拖动区分 =====
+  private leftClickCandidate = false;
+  private leftDragDistance = 0;
+  private leftPressX = 0;
+  private leftPressY = 0;
+  private attackPulseTimer: number | null = null;
+
   constructor() {
     this.bindEvents();
     this.updateState();
@@ -53,19 +60,50 @@ export class InputHandler {
       this.mouse.dy = e.movementY || 0;
       this.mouse.x = e.clientX;
       this.mouse.y = e.clientY;
+      // 左键拖动超过阈值视为转视角，不再触发点击攻击
+      if (this.leftClickCandidate) {
+        this.leftDragDistance = Math.max(
+          this.leftDragDistance,
+          Math.hypot(e.clientX - this.leftPressX, e.clientY - this.leftPressY)
+        );
+        if (this.leftDragDistance > 6) this.leftClickCandidate = false;
+      }
     });
 
     window.addEventListener('mousedown', (e) => {
       // 点击 UI 面板（背包/合成等）不应触发攻击
       const target = e.target as HTMLElement | null;
       const onGameCanvas = target?.id === 'game-canvas';
-      if (e.button === 0 && !onGameCanvas && !document.pointerLockElement) return;
+      const locked = !!document.pointerLockElement;
+      if (e.button === 0) {
+        if (!onGameCanvas && !locked) return;
+        if (locked) {
+          // 指针锁定时点击即攻击
+          this.mouse.buttons |= 1;
+          this.updateState();
+        } else {
+          // 未锁定：先记录候选，抬起时若未拖动才攻击
+          this.leftClickCandidate = true;
+          this.leftDragDistance = 0;
+          this.leftPressX = e.clientX;
+          this.leftPressY = e.clientY;
+        }
+        return;
+      }
       this.mouse.buttons |= (1 << e.button);
       this.updateState();
     });
 
     window.addEventListener('mouseup', (e) => {
-      this.mouse.buttons &= ~(1 << e.button);
+      if (e.button === 0) {
+        this.mouse.buttons &= ~1;
+        if (this.leftClickCandidate && this.leftDragDistance <= 6) {
+          this.pulseAttack();
+        }
+        this.leftClickCandidate = false;
+      } else {
+        this.mouse.buttons &= ~(1 << e.button);
+      }
       this.updateState();
     });
 
@@ -88,9 +126,26 @@ export class InputHandler {
   private resetAll(): void {
     this.keys.clear();
     this.mouse.buttons = 0;
+    this.leftClickCandidate = false;
+    if (this.attackPulseTimer !== null) {
+      window.clearTimeout(this.attackPulseTimer);
+      this.attackPulseTimer = null;
+    }
     this.virtualMove = { x: 0, y: 0 };
     this.virtualButtons = { attack: false, jump: false, sprint: false };
     this.updateState();
+  }
+
+  /** 点击攻击：抬起后短暂置位，让玩家控制器消费一帧攻击输入 */
+  private pulseAttack(): void {
+    if (this.attackPulseTimer !== null) window.clearTimeout(this.attackPulseTimer);
+    this.mouse.buttons |= 1;
+    this.updateState();
+    this.attackPulseTimer = window.setTimeout(() => {
+      this.attackPulseTimer = null;
+      this.mouse.buttons &= ~1;
+      this.updateState();
+    }, 60);
   }
 
   private updateState(): void {

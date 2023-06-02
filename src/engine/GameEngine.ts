@@ -216,6 +216,12 @@ export class GameEngine {
       x: this.player.position.x,
       z: this.player.position.z,
     }));
+    // 死亡复活：回到本关出生点并同步引擎侧的玩家坐标
+    this.orchestrator.setRespawnPlayerHandler(() => {
+      (this.currentScene as any)?.respawnPlayer?.();
+      const position = this.playerController?.getCharacter().getPosition();
+      if (position) this.player.position.copy(position);
+    });
 
     window.addEventListener('resize', this.onOverlayResize);
 

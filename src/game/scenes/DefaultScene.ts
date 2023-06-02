@@ -222,6 +222,14 @@ export class DefaultScene extends Scene {
     return this.playerController;
   }
 
+  /** 死亡后在关卡出生点复活 */
+  public respawnPlayer(): void {
+    if (!this.playerController) return;
+    const spawn = this.level.spawn;
+    const y = this.env ? this.env.heightAt(spawn.x, spawn.z) : 0;
+    this.playerController.respawnAt(spawn.x, y + 0.1, spawn.z);
+  }
+
   public getGroundDetector(): GroundDetector | null {
     return this.groundDetector;
   }

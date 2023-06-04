@@ -167,6 +167,11 @@ export class GameEngine {
     // 加载场景
     await this.currentScene.load();
 
+    // 相机防穿地：注入本关地形高度采样
+    this.cameraController.setHeightAtProvider(
+      (x, z) => (this.currentScene as any)?.getHeightAt?.(x, z) ?? 0
+    );
+
     // 获取角色并复用场景创建的角色控制器（带地面碰撞检测）
     const character = (this.currentScene as any)?.getCharacter?.() as any;
     if (character) {

@@ -78,6 +78,8 @@ export class PlayerController {
   private rollDuration: number = 0.6;
   private rollSpeed: number = 12.0;
   private airFriction: number = 0.95;
+  /** 下坡/台阶吸附高度：接近地面且下落中直接贴地，防止抽搐 */
+  private groundSnapTolerance: number = 0.8;
 
   // 相机角度
   private cameraAngleY: number = 0;
@@ -344,6 +346,14 @@ export class PlayerController {
       const minGroundY = groundHeight + this.character.getCollisionHeight() / 2 - 0.05;
 
       if (pos.y <= minGroundY) {
+        pos.y = minGroundY;
+        if (!this.physics.isGrounded) {
+          this.physics.isJumping = false;
+        }
+        this.physics.isGrounded = true;
+        this.physics.velocity.y = 0;
+      } else if (this.physics.velocity.y <= 0 && pos.y - minGroundY <= this.groundSnapTolerance) {
+        // 下坡 / 台阶：贴近地面且正在下落时直接吸附，避免「下落一帧→弹回」的抽搐
         pos.y = minGroundY;
         if (!this.physics.isGrounded) {
           this.physics.isJumping = false;

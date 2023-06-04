@@ -75,6 +75,11 @@ export class CameraController {
   private accumulatedDeltaY: number = 0;
   private maxDeltaPerFrame: number = 100; // 最大单帧像素移动
 
+  // 地面高度采样（防止相机穿入地形）
+  private heightAtProvider: ((x: number, z: number) => number) | null = null;
+  /** 相机与地面的最小间隙 */
+  private groundClearance: number = 0.5;
+
   constructor(
     camera: THREE.PerspectiveCamera,
     target: THREE.Object3D,
@@ -99,7 +104,8 @@ export class CameraController {
 
     this.targetDistance = 10;
     this.sensitivity = 0.003;
-    this.minPitch = -Math.PI / 3;
+    // 视角下限不低于水平线：相机钻到地面下方时，背面剔除会让整个地形消失
+    this.minPitch = 0.02;
     this.maxPitch = Math.PI / 2.5;
     this.minDistance = 3;
     this.maxDistance = 25;
@@ -195,6 +201,18 @@ export class CameraController {
     }
 
     this.camera.position.copy(this.currentPos).add(shakeOffset);
+
+    // 相机不得穿入地形：低于所在位置地面时抬升（含晃动/抖动偏移后的最终位置）
+    if (this.heightAtProvider) {
+      const groundY = this.heightAtProvider(
+        this.camera.position.x,
+        this.camera.position.z
+      ) + this.groundClearance;
+      if (this.camera.position.y < groundY) {
+        this.camera.position.y = groundY;
+      }
+    }
+
     this.camera.lookAt(this.target.position.x, this.target.position.y + 1, this.target.position.z);
   }
 
@@ -214,6 +232,11 @@ export class CameraController {
   public setOnShake(cb: (intensity: number) => void): void { this.onShake = cb; }
   public getShake(): CameraShake | null { return this.shake; }
   public setInput(input: InputState): void { this.input = input; }
+
+  /** 注入地形高度采样，用于防止相机穿入地面 */
+  public setHeightAtProvider(provider: ((x: number, z: number) => number) | null): void {
+    this.heightAtProvider = provider;
+  }
 
   public getSmoothedAngles(): { yaw: number; pitch: number } {
     return { yaw: this.smoothedYaw, pitch: this.smoothedPitch };

@@ -4,3 +4,4 @@ dist-electron/
 *.log
 .tmp/
 .trae-html-share-packages/
+release/

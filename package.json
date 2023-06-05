@@ -19,20 +19,46 @@
     "build-mac": "npm run build && vite build -c vite.electron.config.ts && tsc -p tsconfig.electron.json && electron-builder --mac --arm64",
     "build-linux": "npm run build && vite build -c vite.electron.config.ts && tsc -p tsconfig.electron.json && electron-builder --linux --x64"
   },
+  "build": {
+    "appId": "com.geek0ne.borderlegends",
+    "productName": "边境传说 Border Legends",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/main.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "边境传说"
+    }
+  },
+  "author": "Geek0ne",
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
     "concurrently": "^10.0.6",
     "cross-env": "^10.1.0",
     "electron": "^45.1.0",
     "electron-builder": "^26.18.0",
-    "three": "^0.170.0",
-    "wait-on": "^9.5.1"
-  },
-  "devDependencies": {
-    "@types/three": "^0.170.0",
-    "electron": "^45.1.0",
     "typescript": "^5.7.0",
-    "vite": "^6.0.0"
+    "vite": "^6.0.0",
+    "wait-on": "^9.5.1"
   },
   "engines": {
     "node": ">=18.0.0"

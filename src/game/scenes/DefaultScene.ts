@@ -239,6 +239,11 @@ export class DefaultScene extends Scene {
     return this.env ? this.env.heightAt(x, z) : 0;
   }
 
+  /** 相机遮挡盒：岩石 / 建筑 / 平台的简化 AABB（用于相机防穿模） */
+  public getCameraOccluderBoxes(): THREE.Box3[] {
+    return this.env ? this.env.occluderBoxes : [];
+  }
+
   update(delta: number): void {
     // 环境动画（云层漂移 + 草地风场）
     this.env?.update(delta);

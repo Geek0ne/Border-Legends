@@ -10,6 +10,8 @@ export interface CityScapeHandle {
   update(delta: number): void;
   /** 可站立平台（加入地面检测） */
   colliders: THREE.Mesh[];
+  /** 相机遮挡盒（建筑 / 轨道 / 平台的简化 AABB） */
+  occluderBoxes: THREE.Box3[];
 }
 
 export interface CityScapeOptions {
@@ -54,6 +56,18 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
   const group = new THREE.Group();
   const neonMaterials = new Set<THREE.MeshStandardMaterial>();
   const colliders: THREE.Mesh[] = [];
+  const occluderBoxes: THREE.Box3[] = [];
+
+  /** 为建筑/平台生成相机遮挡 AABB（旋转体取最大边近似） */
+  const addBox = (
+    cx: number, cy: number, cz: number,
+    w: number, h: number, d: number,
+  ): void => {
+    occluderBoxes.push(new THREE.Box3().setFromCenterAndSize(
+      new THREE.Vector3(cx, cy, cz),
+      new THREE.Vector3(Math.max(w, d), h, Math.max(w, d)),
+    ));
+  };
 
   // ====== 高层建筑环 ======
   const towerCount = 26;
@@ -72,6 +86,7 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
+    addBox(x, heightAt(x, z) + h / 2, z, w, h, d);
 
     // 窗户条带（朝向广场一侧，lookAt 保证可见）
     const toCenterX = -Math.cos(angle);
@@ -130,6 +145,7 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
+    addBox(x, baseY + h / 2, z, w, h, d);
 
     // 面向广场的窗户与霓虹
     const toPlazaX = -Math.cos(angle);
@@ -166,6 +182,7 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
   track.position.set(0, trackY, -32);
   track.castShadow = true;
   group.add(track);
+  addBox(0, trackY, -32, 150, 0.45, 2.4);
   for (let i = -3; i <= 3; i++) {
     const px = i * 22;
     const pillarHeight = trackY - heightAt(px, -32);
@@ -230,6 +247,7 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
     block.receiveShadow = true;
     group.add(block);
     colliders.push(block);
+    addBox(p.x, baseY + p.height / 2, p.z, p.width, p.height, p.depth);
 
     // 平台顶面发光边
     const edge = new THREE.Mesh(
@@ -241,15 +259,17 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
   }
 
   // 合并建筑/窗户/灯带等静态网格；平台方块保留独立网格作为地面碰撞体
-  scene.add(batchByMaterial(group, {
+  const batched = batchByMaterial(group, {
     chunkSize: 80,
     skip: new Set<THREE.Object3D>(colliders),
-  }));
+  });
+  scene.add(batched);
 
   const neonList = Array.from(neonMaterials);
   let time = 0;
   return {
     colliders,
+    occluderBoxes,
     update(delta: number): void {
       time += delta;
       for (let i = 0; i < neonList.length; i++) {

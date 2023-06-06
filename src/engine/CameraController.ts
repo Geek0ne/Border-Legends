@@ -80,6 +80,33 @@ export class CameraController {
   /** 相机与地面的最小间隙 */
   private groundClearance: number = 0.5;
 
+  // ===== 相机遮挡检测（防穿模）=====
+  /** 遮挡体 AABB 列表（岩石 / 建筑 / 平台的简化碰撞盒） */
+  private occluderBoxes: THREE.Box3[] | null = null;
+  /** 注视点在目标之上的高度（约角色胸口） */
+  private focusHeight: number = 1.2;
+  /** 相机被遮挡时与遮挡物保持的间隙 */
+  private occlusionMargin: number = 0.35;
+  /** 被遮挡时相机与角色的最小距离（避免贴脸） */
+  private occlusionMinDistance: number = 1.2;
+  /** 上一帧遮挡状态（外部可读取用于验证/调试） */
+  public lastOcclusion: { hit: boolean; distance: number; idealDistance: number } = {
+    hit: false, distance: 0, idealDistance: 0,
+  };
+
+  // 复用临时向量，避免每帧分配
+  private _focus = new THREE.Vector3();
+  private _toCam = new THREE.Vector3();
+  private _ray = new THREE.Ray();
+  private _hitPoint = new THREE.Vector3();
+
+  // 遮挡检测缓存：角度/距离/目标位置变化超过阈值才重新计算
+  private occludedDistance: number = 10;
+  private occYaw: number = NaN;
+  private occPitch: number = NaN;
+  private occDistance: number = NaN;
+  private occTargetPos = new THREE.Vector3(Infinity, Infinity, Infinity);
+
   constructor(
     camera: THREE.PerspectiveCamera,
     target: THREE.Object3D,
@@ -161,10 +188,62 @@ export class CameraController {
     const idealZ = this.target.position.z + distance * Math.cos(this.smoothedYaw) * Math.cos(this.smoothedPitch);
     const idealPos = new THREE.Vector3(idealX, idealY, idealZ);
 
-    // 大幅提高 follow speed，使相机几乎即时跟随（减少旋转轨道延迟）
-    // 从 delta*25 提升到 delta*60，让相机轨道中心移动跟上手部操作
-    const followFactor = Math.min(1, delta * 60);
-    this.currentPos.lerp(idealPos, followFactor);
+    // ===== 相机遮挡检测 =====
+    // 从注视点（角色胸口）向理想相机位置射线，与遮挡体 AABB（岩石/建筑/平台）
+    // 求交；命中时把相机拉近到命中点之前，避免镜头钻进模型内部出现穿模/空腔。
+    // 仅在角度/距离/目标位置变化时计算，静止时复用缓存结果
+    this._focus.set(
+      this.target.position.x,
+      this.target.position.y + this.focusHeight,
+      this.target.position.z
+    );
+    this._toCam.copy(idealPos).sub(this._focus);
+    const idealDistance = this._toCam.length();
+
+    const needCheck = Math.abs(this.smoothedYaw - this.occYaw) > 0.001
+      || Math.abs(this.smoothedPitch - this.occPitch) > 0.001
+      || Math.abs(this.state.distance - this.occDistance) > 0.01
+      || this.occTargetPos.distanceToSquared(this.target.position) > 0.0004;
+
+    if (this.occluderBoxes && this.occluderBoxes.length > 0 && idealDistance > 0.001) {
+      if (needCheck) {
+        this._toCam.divideScalar(idealDistance);
+        this._ray.set(this._focus, this._toCam);
+        let hitDist = Infinity;
+        for (const box of this.occluderBoxes) {
+          const point = this._ray.intersectBox(box, this._hitPoint);
+          if (point) {
+            const d = point.distanceTo(this._focus);
+            if (d < hitDist) hitDist = d;
+          }
+        }
+        this.occludedDistance = hitDist < idealDistance
+          ? Math.max(this.occlusionMinDistance, hitDist - this.occlusionMargin)
+          : this.state.distance;
+        this.lastOcclusion = {
+          hit: hitDist < idealDistance,
+          distance: this.occludedDistance,
+          idealDistance,
+        };
+        this.occYaw = this.smoothedYaw;
+        this.occPitch = this.smoothedPitch;
+        this.occDistance = this.state.distance;
+        this.occTargetPos.copy(this.target.position);
+      }
+      if (this.occludedDistance < this.state.distance) {
+        this._toCam.copy(idealPos).sub(this._focus).normalize();
+        idealPos.copy(this._focus).addScaledVector(this._toCam, this.occludedDistance);
+      }
+    }
+
+    if (this.occludedDistance < this.state.distance) {
+      // 被遮挡：立即贴到拉近后的位置，避免 lerp 过程穿过遮挡体
+      this.currentPos.copy(idealPos);
+    } else {
+      // 无遮挡：平滑回到理想位置
+      const followFactor = Math.min(1, delta * 60);
+      this.currentPos.lerp(idealPos, followFactor);
+    }
 
     // 走路晃动
     if (this.bobEnabled) {
@@ -236,6 +315,11 @@ export class CameraController {
   /** 注入地形高度采样，用于防止相机穿入地面 */
   public setHeightAtProvider(provider: ((x: number, z: number) => number) | null): void {
     this.heightAtProvider = provider;
+  }
+
+  /** 注入相机遮挡盒（岩石 / 建筑 / 平台的 AABB），用于防穿模 */
+  public setOccluderBoxes(boxes: THREE.Box3[] | null): void {
+    this.occluderBoxes = boxes;
   }
 
   public getSmoothedAngles(): { yaw: number; pitch: number } {

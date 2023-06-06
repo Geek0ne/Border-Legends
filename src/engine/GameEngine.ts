@@ -171,6 +171,10 @@ export class GameEngine {
     this.cameraController.setHeightAtProvider(
       (x, z) => (this.currentScene as any)?.getHeightAt?.(x, z) ?? 0
     );
+    // 相机防穿模：注入本关遮挡盒（岩石 / 建筑 / 平台的 AABB）
+    this.cameraController.setOccluderBoxes(
+      (this.currentScene as any)?.getCameraOccluderBoxes?.() ?? null
+    );
 
     // 获取角色并复用场景创建的角色控制器（带地面碰撞检测）
     const character = (this.currentScene as any)?.getCharacter?.() as any;

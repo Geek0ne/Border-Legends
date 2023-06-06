@@ -18,6 +18,8 @@ export interface EnvironmentHandle {
   sky: SkySystem;
   /** 需要参与碰撞检测的网格（地形 + 大岩石） */
   colliders: THREE.Mesh[];
+  /** 相机遮挡盒（岩石 / 建筑 / 平台的简化 AABB），用于相机防穿模 */
+  occluderBoxes: THREE.Box3[];
   /** 地形高度采样 */
   heightAt(x: number, z: number): number;
   /** 每帧驱动云层/风场 */
@@ -67,6 +69,7 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
 
   // ====== 大岩石（碰撞体）======
   const colliders: THREE.Mesh[] = [terrain.mesh];
+  const occluderBoxes: THREE.Box3[] = [];
   if (!isCity) {
     const boulderSpots = isJungle
       ? [
@@ -84,10 +87,16 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
         ];
     for (const spot of boulderSpots) {
       const rock = createBoulder(spot.s, noise, spot.x * 3.7 + spot.z);
-      rock.position.set(spot.x, terrain.heightAt(spot.x, spot.z) + spot.s * 0.32, spot.z);
+      const baseY = terrain.heightAt(spot.x, spot.z);
+      rock.position.set(spot.x, baseY + spot.s * 0.32, spot.z);
       rock.rotation.y = spot.x * 0.7;
       scene.add(rock);
       colliders.push(rock);
+      // 相机遮挡盒：岩石近似为略缩的立方体（噪声形变后半径约 s*1.3）
+      occluderBoxes.push(new THREE.Box3().setFromCenterAndSize(
+        new THREE.Vector3(spot.x, baseY + spot.s * 0.32 + spot.s * 0.8, spot.z),
+        new THREE.Vector3(spot.s * 2.0, spot.s * 1.9, spot.s * 2.0),
+      ));
     }
 
     // 散布小岩石（装饰）
@@ -112,6 +121,7 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
       seed,
     });
     colliders.push(...city.colliders);
+    occluderBoxes.push(...city.occluderBoxes);
     vegetation = city;
   } else if (isJungle) {
     vegetation = scatterJungleFlora(scene, (x, z) => terrain.heightAt(x, z), seed + 31);
@@ -123,6 +133,7 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
     terrain,
     sky,
     colliders,
+    occluderBoxes,
     heightAt: (x: number, z: number) => terrain.heightAt(x, z),
     update(delta: number): void {
       sky.update(delta);

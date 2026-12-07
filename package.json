@@ -12,6 +12,7 @@
     "verify:m5": "esbuild scripts/verify-m5.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-m5.mjs && node .tmp/verify-m5.mjs",
     "verify:m6": "esbuild scripts/verify-m6.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-m6.mjs && node .tmp/verify-m6.mjs",
     "verify:stage1": "esbuild scripts/verify-stage1.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-stage1.mjs && node .tmp/verify-stage1.mjs",
+    "verify:stage3": "esbuild scripts/verify-stage3.ts --bundle --platform=node --format=esm --outfile=.tmp/verify-stage3.mjs && node .tmp/verify-stage3.mjs",
     "preview": "vite preview",
     "lint": "eslint . --ext ts --report-unused-disable-directives --max-warnings 0",
     "electron:build": "vite build -c vite.electron.config.ts && tsc -p tsconfig.electron.json",

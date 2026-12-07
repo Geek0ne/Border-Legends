@@ -160,6 +160,15 @@ export class CameraController {
     this.targetDistance = Math.max(this.minDistance, Math.min(this.maxDistance, this.targetDistance));
   }
 
+  /**
+   * 双指捏合缩放（移动端）
+   * @param spanDelta 两指间距变化（px）：> 0 手指张开 → 拉近镜头
+   */
+  public onPinchZoom(spanDelta: number): void {
+    this.targetDistance += -spanDelta * 0.03;
+    this.targetDistance = Math.max(this.minDistance, Math.min(this.maxDistance, this.targetDistance));
+  }
+
   public addShake(intensity: number = 0.3, duration: number = 0.3): void {
     if (intensity > 0) {
       this.shake = { intensity, duration, elapsed: 0 };

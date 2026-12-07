@@ -17,6 +17,78 @@ export interface BatchOptions {
   receiveShadow?: boolean;
   /** 不参与合并的对象（如地面碰撞体） */
   skip?: Set<THREE.Object3D>;
+  /**
+   * 合批结果缓存键（如 `veg:trees:1337`）。
+   * 同一键重复构建时直接复用已合并几何体，跳过 merge，避免重复合并与内存抖动。
+   * 注意：缓存命中时输出沿用首次构建的材质，调用方需保证同键输入结构一致；
+   * 关卡切换时调用 invalidateBatchCache / disposeBatchCache 释放。
+   */
+  cacheKey?: string;
+}
+
+// ===== 合批结果缓存 =====
+
+export interface BatchCacheStats {
+  /** 当前缓存条目数 */
+  entries: number;
+  /** 缓存命中（复用已合并几何体）次数 */
+  hits: number;
+  /** 缓存未命中（重新合并）次数 */
+  misses: number;
+  /** 实际执行 mergeGeometries 的次数 */
+  merges: number;
+}
+
+interface CachedMergedMesh {
+  geometry: THREE.BufferGeometry;
+  /** null = 使用调用方提供的材质（batchWithVertexColor 语义） */
+  material: THREE.Material | null;
+  castShadow: boolean;
+  receiveShadow: boolean;
+  /** 来源区块键（cx:cz），供 LOD 分块配对 */
+  chunkKey: string;
+}
+
+interface BatchCacheEntry {
+  userKey: string;
+  meshes: CachedMergedMesh[];
+}
+
+const batchCache = new Map<string, BatchCacheEntry>();
+const batchCacheStats = { hits: 0, misses: 0, merges: 0 };
+
+export function getBatchCacheStats(): BatchCacheStats {
+  return { entries: batchCache.size, hits: batchCacheStats.hits, misses: batchCacheStats.misses, merges: batchCacheStats.merges };
+}
+
+/** 清零计数（不影响缓存条目，供验证/调试使用） */
+export function resetBatchCacheStats(): void {
+  batchCacheStats.hits = 0;
+  batchCacheStats.misses = 0;
+  batchCacheStats.merges = 0;
+}
+
+/** 失效缓存：传入 cacheKey 失效对应条目；不传则失效全部（不释放几何体，下次命中重建） */
+export function invalidateBatchCache(cacheKey?: string): void {
+  if (cacheKey === undefined) {
+    batchCache.clear();
+    return;
+  }
+  for (const [key, entry] of batchCache) {
+    if (entry.userKey === cacheKey) batchCache.delete(key);
+  }
+}
+
+/** 释放全部缓存几何体并清空（关卡切换时调用） */
+export function disposeBatchCache(): void {
+  for (const entry of batchCache.values()) {
+    for (const mesh of entry.meshes) mesh.geometry.dispose();
+  }
+  batchCache.clear();
+}
+
+function cacheKeyFor(userKey: string, opts: BatchOptions): string {
+  return `${userKey}|cs=${opts.chunkSize ?? 60}|cast=${opts.castShadow ?? 'auto'}|recv=${opts.receiveShadow ?? 'auto'}`;
 }
 
 /** 给材质注入按世界坐标摆动的顶点位移（用于合并后的植被） */
@@ -97,11 +169,40 @@ export function batchByMaterial(container: THREE.Object3D, opts: BatchOptions = 
     if (obj.userData.batchSkip || opts.skip?.has(obj)) skipped.push(obj);
   });
   const entries = collectMeshes(container, opts);
+  // ===== 合批缓存命中：复用已合并几何体，释放本次新生成的源几何体 =====
+  const cacheKey = opts.cacheKey;
+  const internalKey = cacheKey ? cacheKeyFor(cacheKey, opts) : null;
+  const cached = internalKey ? batchCache.get(internalKey) : undefined;
+  if (internalKey && cached) {
+    batchCacheStats.hits++;
+    for (const chunk of cached.meshes) {
+      const mesh = new THREE.Mesh(chunk.geometry, chunk.material as THREE.Material);
+      mesh.castShadow = chunk.castShadow;
+      mesh.receiveShadow = chunk.receiveShadow;
+      mesh.userData.chunkKey = chunk.chunkKey;
+      output.add(mesh);
+    }
+    // 源几何体不再参与合并，直接释放避免内存抖动
+    // （材质多为模块级共享单例或调用方持有，保留不释放）
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    for (const { mesh } of entries) {
+      if (!disposedGeometries.has(mesh.geometry)) {
+        disposedGeometries.add(mesh.geometry);
+        mesh.geometry.dispose();
+      }
+    }
+    for (const obj of skipped) output.add(obj);
+    if (container.parent) container.parent.remove(container);
+    return output;
+  }
+  if (internalKey) batchCacheStats.misses++;
+
   const buckets = new Map<string, {
     material: THREE.Material;
     geometries: THREE.BufferGeometry[];
     castShadow: boolean;
     receiveShadow: boolean;
+    chunkKey: string;
   }>();
 
   for (const { mesh, key } of entries) {
@@ -114,6 +215,7 @@ export function batchByMaterial(container: THREE.Object3D, opts: BatchOptions = 
         geometries: [],
         castShadow: opts.castShadow ?? false,
         receiveShadow: opts.receiveShadow ?? false,
+        chunkKey: key,
       };
       buckets.set(bucketKey, bucket);
     }
@@ -130,8 +232,10 @@ export function batchByMaterial(container: THREE.Object3D, opts: BatchOptions = 
     }
   }
 
+  const mergedMeshes: Array<{ mesh: THREE.Mesh; chunkKey: string }> = [];
   for (const bucket of buckets.values()) {
     if (bucket.geometries.length === 0) continue;
+    batchCacheStats.merges++;
     const merged = mergeGeometries(bucket.geometries, false);
     for (const geo of bucket.geometries) geo.dispose();
     if (!merged) {
@@ -141,7 +245,22 @@ export function batchByMaterial(container: THREE.Object3D, opts: BatchOptions = 
     const mesh = new THREE.Mesh(merged, bucket.material);
     mesh.castShadow = bucket.castShadow;
     mesh.receiveShadow = bucket.receiveShadow;
+    mesh.userData.chunkKey = bucket.chunkKey;
     output.add(mesh);
+    mergedMeshes.push({ mesh, chunkKey: bucket.chunkKey });
+  }
+
+  if (internalKey) {
+    batchCache.set(internalKey, {
+      userKey: cacheKey as string,
+      meshes: mergedMeshes.map(({ mesh, chunkKey }) => ({
+        geometry: mesh.geometry,
+        material: mesh.material as THREE.Material,
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+        chunkKey,
+      })),
+    });
   }
 
   for (const obj of skipped) output.add(obj);
@@ -216,10 +335,44 @@ export function batchWithVertexColor(
   const output = new THREE.Group();
   output.name = 'batched-color';
   const entries = collectMeshes(container, opts);
+
+  // ===== 合批缓存命中：复用已合并几何体（材质使用本次调用方提供的 material） =====
+  const cacheKey = opts.cacheKey;
+  const internalKey = cacheKey ? cacheKeyFor(cacheKey, opts) : null;
+  const cached = internalKey ? batchCache.get(internalKey) : undefined;
+  if (internalKey && cached) {
+    batchCacheStats.hits++;
+    for (const chunk of cached.meshes) {
+      const mesh = new THREE.Mesh(chunk.geometry, material);
+      mesh.castShadow = chunk.castShadow;
+      mesh.receiveShadow = chunk.receiveShadow;
+      mesh.userData.chunkKey = chunk.chunkKey;
+      output.add(mesh);
+    }
+    // 与未命中路径一致：消费掉源几何体与源材质
+    const disposedGeometries = new Set<THREE.BufferGeometry>();
+    const disposedMaterials = new Set<THREE.Material>();
+    for (const { mesh } of entries) {
+      if (!disposedGeometries.has(mesh.geometry)) {
+        disposedGeometries.add(mesh.geometry);
+        mesh.geometry.dispose();
+      }
+      const mat = mesh.material as THREE.Material;
+      if (!disposedMaterials.has(mat)) {
+        disposedMaterials.add(mat);
+        mat.dispose();
+      }
+    }
+    if (container.parent) container.parent.remove(container);
+    return output;
+  }
+  if (internalKey) batchCacheStats.misses++;
+
   const buckets = new Map<string, {
     geometries: THREE.BufferGeometry[];
     castShadow: boolean;
     receiveShadow: boolean;
+    chunkKey: string;
   }>();
 
   for (const { mesh, key } of entries) {
@@ -241,6 +394,7 @@ export function batchWithVertexColor(
         geometries: [],
         castShadow: opts.castShadow ?? false,
         receiveShadow: opts.receiveShadow ?? false,
+        chunkKey: key,
       };
       buckets.set(key, bucket);
     }
@@ -263,14 +417,31 @@ export function batchWithVertexColor(
     }
   }
 
+  const mergedMeshes: Array<{ mesh: THREE.Mesh; chunkKey: string }> = [];
   for (const bucket of buckets.values()) {
+    batchCacheStats.merges++;
     const merged = mergeGeometries(bucket.geometries, false);
     for (const geo of bucket.geometries) geo.dispose();
     if (!merged) continue;
     const mesh = new THREE.Mesh(merged, material);
     mesh.castShadow = bucket.castShadow;
     mesh.receiveShadow = bucket.receiveShadow;
+    mesh.userData.chunkKey = bucket.chunkKey;
     output.add(mesh);
+    mergedMeshes.push({ mesh, chunkKey: bucket.chunkKey });
+  }
+
+  if (internalKey) {
+    batchCache.set(internalKey, {
+      userKey: cacheKey as string,
+      meshes: mergedMeshes.map(({ mesh, chunkKey }) => ({
+        geometry: mesh.geometry,
+        material: null,
+        castShadow: mesh.castShadow,
+        receiveShadow: mesh.receiveShadow,
+        chunkKey,
+      })),
+    });
   }
 
   if (container.parent) container.parent.remove(container);

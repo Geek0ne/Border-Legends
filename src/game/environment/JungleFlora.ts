@@ -405,7 +405,8 @@ export function scatterJungleFlora(
   }
 
   // 按材质 + 区块合并，丛林植被从数百 draw call 降到约 10-20 个
-  scene.add(batchByMaterial(group, { chunkSize: 60 }));
+  // cacheKey：同种子重复构建复用已合并几何体（合批缓存）
+  scene.add(batchByMaterial(group, { chunkSize: 60, cacheKey: `jungle-flora:${seed}` }));
 
   return {
     update(delta: number): void {

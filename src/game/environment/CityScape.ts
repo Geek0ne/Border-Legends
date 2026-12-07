@@ -259,9 +259,11 @@ export function buildCityScape(scene: THREE.Scene, opts: CityScapeOptions): City
   }
 
   // 合并建筑/窗户/灯带等静态网格；平台方块保留独立网格作为地面碰撞体
+  // cacheKey：同种子重复构建复用已合并几何体（合批缓存）
   const batched = batchByMaterial(group, {
     chunkSize: 80,
     skip: new Set<THREE.Object3D>(colliders),
+    cacheKey: `cityscape:${opts.seed ?? 0}`,
   });
   scene.add(batched);
 

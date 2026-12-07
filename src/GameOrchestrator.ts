@@ -41,6 +41,8 @@ import { AudioSystem } from './systems/AudioSystem';
 import { AmbientAudio } from './game/audio/AmbientAudio';
 import { CombatFeedback } from './game/effects/CombatFeedback';
 import { MinimapRenderer, MinimapEntity } from './game/hud/MinimapRenderer';
+import { disposeBatchCache } from './game/environment/BatchUtils';
+import { resetLODManager } from './game/environment/LODManager';
 import { QuestUpdateEvent, HUDState, FloatingText, CharacterStats } from './types';
 import { LootDrop, CombatStats } from './types/combat';
 import { isTouchDevice } from './utils';
@@ -1264,6 +1266,9 @@ export class GameOrchestrator {
     const nextLevel = getNextLevelId(this.level.id);
     if (nextLevel) {
       setActiveLevelId(nextLevel);
+      // 关卡切换：释放合批缓存几何体与 LOD 注册（避免跨关卡内存滞留）
+      disposeBatchCache();
+      resetLODManager();
       const fade = document.getElementById('level-fade');
       if (fade) fade.classList.add('active');
       window.setTimeout(() => {

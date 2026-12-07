@@ -68,9 +68,14 @@ export class GameEngine {
     this.inputHandler = new InputHandler();
 
     // 移动端触控：摇杆移动 / 右侧拖动视角 / 攻击跳跃互动按钮
+    // 右侧手势：双指捏合缩放镜头、双击锁定/释放视角
     this.touchControls = new TouchControls({
       onMove: (x, y) => this.inputHandler.setVirtualMove(x, y),
       onLook: (dx, dy) => this.cameraController.onMouseMove(dx * 1.6, dy * 1.6),
+      onZoom: (spanDelta) => this.cameraController.onPinchZoom(spanDelta),
+      onViewLockChange: (locked) => {
+        console.log(locked ? '[Touch] 视角已锁定（双击解锁）' : '[Touch] 视角已释放');
+      },
       onButton: (name, pressed) => {
         if (name === 'interact') {
           if (pressed) this.synthesizeKey('KeyE', 'e');

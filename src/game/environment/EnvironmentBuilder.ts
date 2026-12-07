@@ -11,6 +11,10 @@ import { createMountainRing } from './Mountains';
 import { scatterVegetation, createBoulder, VegetationHandle } from './Vegetation';
 import { scatterJungleFlora, JungleFloraHandle } from './JungleFlora';
 import { buildCityScape, CityScapeHandle } from './CityScape';
+import {
+  getLODManager, resetLODManager, makeLodItem, LODManager,
+} from './LODManager';
+import { disposeBatchCache } from './BatchUtils';
 import type { LevelTheme } from '../../data/levels/LevelDefs';
 
 export interface EnvironmentHandle {
@@ -22,8 +26,12 @@ export interface EnvironmentHandle {
   occluderBoxes: THREE.Box3[];
   /** 地形高度采样 */
   heightAt(x: number, z: number): number;
-  /** 每帧驱动云层/风场 */
-  update(delta: number): void;
+  /** 每帧驱动云层/风场/LOD（相机位置供 LOD 分级） */
+  update(delta: number, cameraPosition?: THREE.Vector3): void;
+  /** LOD 管理器（树木/岩石/草丛分级） */
+  getLOD(): LODManager;
+  /** 关卡切换时释放：清空合批缓存与 LOD 注册 */
+  dispose(): void;
 }
 
 export interface EnvironmentOptions {
@@ -44,6 +52,9 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
   const isJungle = theme === 'jungle';
   const isCity = theme === 'city';
   const noise = new Noise2D(seed + 5);
+
+  // 新场景构建：清空上一场的 LOD 注册（合批缓存保留，同场景重建可命中）
+  const lod = resetLODManager();
 
   // ====== 地形 ======
   const palette: TerrainPalette = isCity ? CITY_PALETTE : (isJungle ? JUNGLE_PALETTE : MOUNTAIN_PALETTE);
@@ -99,16 +110,34 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
       ));
     }
 
-    // 散布小岩石（装饰）
+    // 散布小岩石（装饰）：完整网格近景 / 低模色块中景 / 远处隐藏（LOD）
     const decorRocks = isJungle ? 12 : 26;
+    const proxyGeo = new THREE.DodecahedronGeometry(1, 0);
+    const proxyMat = new THREE.MeshStandardMaterial({
+      color: 0x8a8478, roughness: 0.95, metalness: 0.04, flatShading: true,
+    });
     for (let i = 0; i < decorRocks; i++) {
       const x = (Math.random() - 0.5) * 190;
       const z = (Math.random() - 0.5) * 190;
       if (Math.sqrt(x * x + z * z) < 10) continue;
-      const rock = createBoulder(0.3 + Math.random() * 0.8, noise, i * 13.1);
-      rock.position.set(x, terrain.heightAt(x, z) + 0.15, z);
+      const size = 0.3 + Math.random() * 0.8;
+      const rock = createBoulder(size, noise, i * 13.1);
+      const y = terrain.heightAt(x, z) + 0.15;
+      rock.position.set(x, y, z);
       rock.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
       scene.add(rock);
+
+      // 低模替身：共享几何体的色块（噪声形变后半径约 size*1.3）
+      const proxy = new THREE.Mesh(proxyGeo, proxyMat);
+      proxy.position.copy(rock.position);
+      proxy.scale.setScalar(size * 1.25);
+      proxy.visible = false;
+      scene.add(proxy);
+
+      lod.add(makeLodItem(x, y, z, (tier) => {
+        rock.visible = tier === 0;
+        proxy.visible = tier === 1;
+      }));
     }
   }
 
@@ -135,9 +164,17 @@ export function buildEnvironment(scene: THREE.Scene, opts: EnvironmentOptions = 
     colliders,
     occluderBoxes,
     heightAt: (x: number, z: number) => terrain.heightAt(x, z),
-    update(delta: number): void {
+    update(delta: number, cameraPosition?: THREE.Vector3): void {
       sky.update(delta);
       vegetation?.update(delta);
+      if (cameraPosition) lod.update(cameraPosition.x, cameraPosition.y, cameraPosition.z);
+    },
+    getLOD(): LODManager {
+      return getLODManager();
+    },
+    dispose(): void {
+      disposeBatchCache();
+      resetLODManager();
     },
   };
 }

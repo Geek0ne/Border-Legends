@@ -245,8 +245,8 @@ export class DefaultScene extends Scene {
   }
 
   update(delta: number): void {
-    // 环境动画（云层漂移 + 草地风场）
-    this.env?.update(delta);
+    // 环境动画（云层漂移 + 草地风场）+ LOD 分级（树木/岩石/草丛）
+    this.env?.update(delta, this.camera.position);
     // 沼泽/瀑布动画
     this.water?.update(delta);
 

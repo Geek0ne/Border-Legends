@@ -1,9 +1,11 @@
 /**
- * 边境传说 - 移动端触控
+ * 边境传说 — 移动端触控
  * 左侧虚拟摇杆移动、右侧拖动视角、攻击/跳跃/互动按钮
+ * 右侧手势：双指捏合缩放镜头、双击锁定/释放视角（TouchGestureRecognizer）
  */
 
 import { isTouchDevice } from '../utils';
+import { TouchGestureRecognizer } from './TouchGestures';
 
 export type TouchButtonName = 'attack' | 'jump' | 'interact';
 
@@ -15,6 +17,10 @@ export interface TouchControlCallbacks {
   onButton: (name: TouchButtonName, pressed: boolean) => void;
   /** 快捷技能槽 0-3 */
   onSkill: (slot: number) => void;
+  /** 双指捏合缩放：spanDelta > 0 手指张开（拉近镜头） */
+  onZoom?: (spanDelta: number) => void;
+  /** 双击锁定/释放视角状态变化 */
+  onViewLockChange?: (locked: boolean) => void;
 }
 
 const STICK_RADIUS = 42;
@@ -28,6 +34,11 @@ export class TouchControls {
   private lookPointer: number | null = null;
   private lastLookX: number = 0;
   private lastLookY: number = 0;
+  /** 手势识别状态机（单指拖动 / 双指捏合 / 双击） */
+  private recognizer: TouchGestureRecognizer | null = null;
+  /** 双击锁定视角（对齐桌面端双击锁指针的体验） */
+  private viewLocked: boolean = false;
+  private lockHint: HTMLElement | null = null;
 
   constructor(callbacks: TouchControlCallbacks) {
     this.callbacks = callbacks;
@@ -45,6 +56,15 @@ export class TouchControls {
 
     this.joystick = joystick;
     this.knob = knob;
+
+    // 双击锁定视角提示徽标
+    const hint = document.createElement('div');
+    hint.id = 'touch-view-lock';
+    hint.classList.add('hidden');
+    hint.textContent = '🔒 视角已锁定 · 双击屏幕解锁';
+    document.body.appendChild(hint);
+    this.lockHint = hint;
+
     this.bindJoystick();
     this.bindLook(look);
     this.bindButtons();
@@ -52,6 +72,17 @@ export class TouchControls {
   }
 
   public isActive(): boolean { return this.active; }
+
+  /** 视角是否处于锁定状态（锁定后拖动不再旋转镜头，捏合缩放仍可用） */
+  public isViewLocked(): boolean { return this.viewLocked; }
+
+  /** 锁定/释放视角（双击自动切换，也可外部调用） */
+  public setViewLocked(locked: boolean): void {
+    this.viewLocked = locked;
+    document.body.classList.toggle('view-locked', locked);
+    this.lockHint?.classList.toggle('hidden', !locked);
+    this.callbacks.onViewLockChange?.(locked);
+  }
 
   private bindJoystick(): void {
     const joystick = this.joystick;
@@ -97,28 +128,37 @@ export class TouchControls {
   }
 
   private bindLook(look: HTMLElement): void {
+    // 手势状态机：单指拖动→视角；双指捏合→缩放；双击→锁定/释放视角
+    this.recognizer = new TouchGestureRecognizer({
+      onLook: (dx, dy) => {
+        if (this.viewLocked) return;
+        this.callbacks.onLook(dx, dy);
+      },
+      onZoom: (spanDelta) => this.callbacks.onZoom?.(spanDelta),
+      onDoubleTap: () => this.setViewLocked(!this.viewLocked),
+    });
+    const recognizer = this.recognizer;
+
     look.addEventListener('pointerdown', (e) => {
-      if (this.lookPointer !== null) return;
       e.preventDefault();
+      recognizer.pointerDown(e.pointerId, e.clientX, e.clientY, performance.now());
       this.lookPointer = e.pointerId;
-      this.lastLookX = e.clientX;
-      this.lastLookY = e.clientY;
       try { look.setPointerCapture(e.pointerId); } catch { /* 合成事件无捕获 */ }
     });
     look.addEventListener('pointermove', (e) => {
-      if (this.lookPointer !== e.pointerId) return;
+      if (recognizer.activeCount() === 0) return;
       e.preventDefault();
-      const dx = e.clientX - this.lastLookX;
-      const dy = e.clientY - this.lastLookY;
-      this.lastLookX = e.clientX;
-      this.lastLookY = e.clientY;
-      this.callbacks.onLook(dx, dy);
+      recognizer.pointerMove(e.pointerId, e.clientX, e.clientY, performance.now());
     });
     const release = (e: PointerEvent) => {
+      recognizer.pointerUp(e.pointerId, e.clientX, e.clientY, performance.now());
       if (this.lookPointer === e.pointerId) this.lookPointer = null;
     };
     look.addEventListener('pointerup', release);
-    look.addEventListener('pointercancel', release);
+    look.addEventListener('pointercancel', (e) => {
+      recognizer.pointerCancel(e.pointerId);
+      if (this.lookPointer === e.pointerId) this.lookPointer = null;
+    });
   }
 
   private bindButtons(): void {

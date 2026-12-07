@@ -1,9 +1,20 @@
 import type { CombatStats, DamageCalculation, SkillDef } from '../../types/combat';
+import type { PassiveModifiers } from '../skills/PassiveEffects';
 
 /**
  * 边境传说 — 增强版伤害计算器
- * 新增: 抗性系统、伤害类型表、战斗日志、暴击链、连击加成
+ * 新增: 抗性系统、伤害类型表、战斗日志、暴击链、连击加成、被动技能修正
  */
+
+/** 伤害结算上下文：被动修正 + 可注入随机源（验证用） */
+export interface DamageModifierContext {
+  /** 攻击方被动修正 */
+  attacker?: PassiveModifiers;
+  /** 防守方被动修正 */
+  defender?: PassiveModifiers;
+  /** 随机数源（默认 Math.random，验证脚本可注入确定性序列） */
+  rng?: () => number;
+}
 
 export interface ResistanceRecord {
   fire: number;
@@ -52,7 +63,8 @@ export class DamageCalculator {
     baseDamage: number,
     damageType: 'physical' | 'magic' | 'true' = 'physical',
     element: 'none' | 'fire' | 'ice' | 'lightning' | 'nature' = 'none',
-    isMelee: boolean = true
+    isMelee: boolean = true,
+    mods?: DamageModifierContext
   ): DamageCalculation {
     const calc: DamageCalculation = {
       damage: 0,
@@ -64,32 +76,41 @@ export class DamageCalculator {
       isMelee,
       rawDamage: 0,
     };
+    const rng = mods?.rng ?? Math.random;
+    const attackerMods = mods?.attacker;
+    const defenderMods = mods?.defender;
 
-    // 闪避判定
-    const dodgeRate = Math.min(defenderStats.dodgeRate, 0.6);
-    if (Math.random() < dodgeRate) {
+    // 闪避判定（基础闪避率 + 防守方被动闪避加成）
+    const dodgeRate = Math.min(
+      (defenderStats.dodgeRate || 0) + (defenderMods?.dodgeChance ?? 0) / 100,
+      0.6
+    );
+    if (rng() < dodgeRate) {
       calc.isDodged = true;
       calc.damage = 0;
       return calc;
     }
 
     // 格挡判定
-    if (Math.random() < (defenderStats.blockRate ?? 0)) {
+    if (rng() < (defenderStats.blockRate ?? 0)) {
       calc.isBlocked = true;
       const blockedDamage = Math.floor(baseDamage * 0.3);
       calc.damage = Math.max(1, blockedDamage);
       return calc;
     }
 
-    // 暴击判定 - 支持暴击链
-    const effectiveCritRate = Math.min(attackerStats.critRate, 0.75);
+    // 暴击判定 - 支持暴击链（基础暴击率 + 攻击方被动暴击加成）
+    const effectiveCritRate = Math.min(
+      (attackerStats.critRate || 0) + (attackerMods?.critChance ?? 0) / 100,
+      0.75
+    );
     let critMultiplier = attackerStats.critDamage;
 
     if (this.isComboActive(attackerStats)) {
-      calc.isCrit = Math.random() < effectiveCritRate * 1.5;
+      calc.isCrit = rng() < effectiveCritRate * 1.5;
       critMultiplier *= 1.2;
     } else {
-      calc.isCrit = Math.random() < effectiveCritRate;
+      calc.isCrit = rng() < effectiveCritRate;
     }
 
     // 基础伤害计算
@@ -113,11 +134,29 @@ export class DamageCalculator {
       rawDamage *= 0.85;
     }
 
-    // 元素加成
+    // 元素加成（技能自带元素系数 + 被动元素伤害加成）
     if (element !== 'none') {
       const elementBonus = this.getElementBonus(element, damageType);
       rawDamage *= (1 + elementBonus);
     }
+
+    // 被动伤害加成（通用 / 法术 / 元素）
+    if (attackerMods) {
+      let bonusPercent = attackerMods.damageBonus;
+      if (damageType === 'magic') bonusPercent += attackerMods.magicDamageBonus;
+      if (element !== 'none') {
+        bonusPercent += attackerMods.elementDamageBonus[
+          element as keyof PassiveModifiers['elementDamageBonus']
+        ] ?? 0;
+      }
+      rawDamage *= 1 + bonusPercent / 100;
+    }
+
+    // 防御减免（物理/真实伤害看防御，法术伤害看魔防）
+    const defenseStat = damageType === 'magic'
+      ? (defenderStats.magicDefense || 0)
+      : (defenderStats.defense || 0);
+    rawDamage *= 1 - defenseStat / (defenseStat + 100);
 
     // 抗性系统
     const resistance = (defenderStats as any).resistance || {};
@@ -135,8 +174,15 @@ export class DamageCalculator {
     return calc;
   }
 
-  static calculateHeal(casterStats: CombatStats, healBase: number, scaling: number): number {
-    return Math.floor(healBase + (casterStats.magic || 0) * scaling);
+  static calculateHeal(
+    casterStats: CombatStats,
+    healBase: number,
+    scaling: number,
+    mods?: DamageModifierContext
+  ): number {
+    const baseHeal = healBase + (casterStats.magic || 0) * scaling;
+    const healBonus = 1 + (mods?.attacker?.healBonus ?? 0) / 100;
+    return Math.floor(baseHeal * healBonus);
   }
 
   static calculateAOE(

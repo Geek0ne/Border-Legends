@@ -97,6 +97,8 @@ function onGameStart(character: CharacterDef): void {
   // 同步角色属性到玩法 HUD（有存档时保留已保存的等级/经验/金币）
   const orch = engine.getOrchestrator();
   const hud = orch?.getHUD();
+  // 角色基础属性进入战斗属性汇总管线（基础 + 装备 + 被动）
+  orch?.setPlayerBaseStats(playerState.stats);
   if (hud) {
     const saved = hud.getState();
     const hasSave = orch?.hasSaveData() ?? false;

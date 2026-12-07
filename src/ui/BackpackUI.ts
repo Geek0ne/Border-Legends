@@ -24,6 +24,19 @@ const TYPE_LABELS: Record<ItemType, string> = {
   currency: '货币',
 };
 
+/** 装备槽位中文名（与 types.EquipmentSlot 对应） */
+const SLOT_LABELS: Record<string, string> = {
+  mainHand: '主手',
+  offHand: '副手',
+  head: '头部',
+  chest: '胸甲',
+  legs: '腿甲',
+  boots: '靴子',
+  gloves: '手套',
+  ring: '戒指',
+  amulet: '饰品',
+};
+
 /** 物品图标（项目暂无图标资源，用 emoji 兜底） */
 const ITEM_GLYPHS: Record<string, string> = {
   small_health_potion: '🧪',
@@ -47,6 +60,8 @@ const ITEM_GLYPHS: Record<string, string> = {
   lich_staff: '🪄',
   iron_helm: '⛑️',
   dragon_scale_armor: '🛡️',
+  copper_ring: '💍',
+  lucky_amulet: '📿',
   gold: '🪙',
 };
 
@@ -69,6 +84,10 @@ export interface BackpackUIHooks {
   notify: (message: string) => void;
   /** 消耗品生效（由玩法层结算 HP/MP） */
   onConsume: (item: ItemDef, healAmount: number, manaAmount: number) => void;
+  /** 玩家等级（装备等级需求校验用） */
+  getPlayerLevel?: () => number;
+  /** 装备 / 卸下后回调（玩法层可刷新属性展示） */
+  onEquipChange?: (itemId: string, equipped: boolean) => void;
 }
 
 export class BackpackUI {
@@ -111,15 +130,21 @@ export class BackpackUI {
       this.grid.addEventListener('dblclick', (event) => {
         const cell = (event.target as HTMLElement).closest('[data-item]') as HTMLElement | null;
         if (!cell || !cell.dataset.item) return;
-        this.useItem(cell.dataset.item);
+        this.activateItem(cell.dataset.item);
       });
     }
 
     if (this.detail) {
       this.detail.addEventListener('click', (event) => {
-        const btn = (event.target as HTMLElement).closest('[data-use]') as HTMLElement | null;
-        if (!btn || !btn.dataset.use) return;
-        this.useItem(btn.dataset.use);
+        const useBtn = (event.target as HTMLElement).closest('[data-use]') as HTMLElement | null;
+        if (useBtn && useBtn.dataset.use) {
+          this.useItem(useBtn.dataset.use);
+          return;
+        }
+        const equipBtn = (event.target as HTMLElement).closest('[data-equip]') as HTMLElement | null;
+        if (equipBtn && equipBtn.dataset.equip) {
+          this.toggleEquip(equipBtn.dataset.equip);
+        }
       });
     }
   }
@@ -146,6 +171,46 @@ export class BackpackUI {
     if (!this.panel) return;
     this.visible = false;
     this.panel.classList.add('hidden');
+  }
+
+  /** 双击物品：消耗品使用 / 装备切换 */
+  private activateItem(itemId: string): void {
+    const item = ITEM_MAP[itemId] as ItemDef | undefined;
+    if (!item) return;
+    if (item.type === 'consumable') {
+      this.useItem(itemId);
+    } else if (item.isEquipment && item.equipSlot) {
+      this.toggleEquip(itemId);
+    } else {
+      this.hooks.notify('该物品无法直接使用');
+    }
+  }
+
+  /** 装备 / 卸下装备（v0.2：装备不占背包格，卸下回背包） */
+  private toggleEquip(itemId: string): void {
+    const item = ITEM_MAP[itemId] as ItemDef | undefined;
+    if (!item || !item.isEquipment || !item.equipSlot) {
+      this.hooks.notify('该物品无法装备');
+      return;
+    }
+    if (this.inventory.isEquipped(itemId)) {
+      const ok = this.inventory.unequipItem(item.equipSlot);
+      this.hooks.notify(ok ? `已卸下 ${item.name}，回到背包` : '卸下失败：背包已满');
+      if (ok) this.hooks.onEquipChange?.(itemId, false);
+    } else {
+      const level = this.hooks.getPlayerLevel?.();
+      const ok = this.inventory.equipItem(itemId, level);
+      if (!ok) {
+        const needLevel = level !== undefined && (item.requiredLevel ?? 1) > level;
+        this.hooks.notify(
+          needLevel ? `装备失败：需要等级 ${item.requiredLevel}` : '装备失败：物品不足',
+        );
+        return;
+      }
+      this.hooks.notify(`已装备 ${item.name}`);
+      this.hooks.onEquipChange?.(itemId, true);
+    }
+    this.render();
   }
 
   /** 使用消耗品：扣除物品并交给玩法层结算 */
@@ -203,7 +268,7 @@ export class BackpackUI {
   private renderDetail(): void {
     if (!this.detail) return;
     if (!this.selectedId) {
-      this.detail.innerHTML = '<div class="inv-detail-empty">选择一件物品查看详情</div>';
+      this.detail.innerHTML = this.renderEquipmentSummary();
       return;
     }
     const item = ITEM_MAP[this.selectedId] as ItemDef | undefined;
@@ -218,12 +283,24 @@ export class BackpackUI {
     if (item.attack) stats.push(`攻击 +${item.attack}`);
     if (item.defense) stats.push(`防御 +${item.defense}`);
     if (item.magic) stats.push(`魔力 +${item.magic}`);
+    if (item.magicDefense) stats.push(`魔防 +${item.magicDefense}`);
     if (item.speed) stats.push(`速度 ${item.speed > 0 ? '+' : ''}${item.speed}`);
+    if (item.critRate) stats.push(`暴击率 +${item.critRate}%`);
+    if (item.critDamage) stats.push(`暴击伤害 +${item.critDamage}%`);
+    if (item.dodgeRate) stats.push(`闪避率 +${item.dodgeRate}%`);
     if (item.healAmount) stats.push(`恢复生命 ${item.healAmount}`);
     if (item.manaAmount) stats.push(`恢复魔力 ${item.manaAmount}`);
 
+    const isEquipped = this.inventory.isEquipped(item.id);
     const useBtn = item.type === 'consumable'
       ? `<button class="inv-use-btn" data-use="${item.id}">使用 ×1</button>`
+      : '';
+    const equipBtn = item.isEquipment && item.equipSlot
+      ? `<button class="inv-use-btn" data-equip="${item.id}">`
+        + (isEquipped
+          ? `卸下（已装备于${SLOT_LABELS[item.equipSlot] ?? item.equipSlot}）`
+          : `装备到${SLOT_LABELS[item.equipSlot] ?? item.equipSlot}`)
+        + '</button>'
       : '';
 
     this.detail.innerHTML =
@@ -240,6 +317,19 @@ export class BackpackUI {
       + `<span class="inv-detail-qty">持有 ×${quantity}</span>`
       + `<span class="inv-detail-value">价值 ${item.baseValue ?? 0}</span>`
       + `</div>`
-      + useBtn;
+      + useBtn
+      + equipBtn;
+  }
+
+  /** 未选中物品时展示装备栏概要（槽位 → 已装备物品） */
+  private renderEquipmentSummary(): string {
+    const ids = this.inventory.getEquippedIds();
+    const rows = Object.keys(SLOT_LABELS).map((slot) => {
+      const id = ids[slot as keyof typeof ids];
+      const item = id ? (ITEM_MAP[id] as ItemDef | undefined) : undefined;
+      return `<span>${SLOT_LABELS[slot]}：${item ? `${glyphFor(item)} ${item.name}` : '—'}</span>`;
+    });
+    return '<div class="inv-detail-empty">选择一件物品查看详情</div>'
+      + `<div class="inv-detail-stats">${rows.join('')}</div>`;
   }
 }

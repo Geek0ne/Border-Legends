@@ -4,10 +4,12 @@
  */
 
 import * as THREE from 'three';
-import { DamageCalculator } from './DamageCalculator';
+import { DamageCalculator, DamageModifierContext } from './DamageCalculator';
 import { CombatLogEntry, CombatState, DamageEvent, SkillDef, StatusEffect, CombatStats, EnemyAIState } from '../../types/combat';
 import { generateId } from '../../utils';
 import type { SkillManager } from '../skills/SkillManager';
+import type { PassiveModifiers } from '../skills/PassiveEffects';
+import { applyPassiveRegen } from '../skills/PassiveEffects';
 
 export interface CombatantEntity {
   id: string;
@@ -27,10 +29,43 @@ export class CombatSystem {
   private maxLogEntries = 200;
   private onLogUpdate?: (entries: CombatLogEntry[]) => void;
   private onCombatantUpdate?: (id: string, stats: CombatStats) => void;
+  /** 被动修正解析器：战斗实体 id → 被动修正（未解锁返回 undefined） */
+  private passiveResolver?: (combatantId: string) => PassiveModifiers | undefined;
+  /** 随机数源（默认 Math.random，验证可注入确定性序列） */
+  private rng: () => number = Math.random;
 
   constructor(skills: SkillDef[], maxLogEntries: number = 200) {
     this.skills = skills;
     this.maxLogEntries = maxLogEntries;
+  }
+
+  /** 接入被动技能修正（v0.2：被动技能真正生效于战斗结算） */
+  public setPassiveResolver(resolver: (combatantId: string) => PassiveModifiers | undefined): void {
+    this.passiveResolver = resolver;
+  }
+
+  /** 注入随机源（验证脚本用） */
+  public setRng(rng: () => number): void {
+    this.rng = rng;
+  }
+
+  private getMods(combatantId: string): PassiveModifiers | undefined {
+    return this.passiveResolver?.(combatantId);
+  }
+
+  /** 伤害结算上下文（带双方被动与随机源） */
+  private buildContext(attackerId: string, targetId?: string): DamageModifierContext {
+    return {
+      attacker: this.getMods(attackerId),
+      defender: targetId ? this.getMods(targetId) : undefined,
+      rng: this.rng,
+    };
+  }
+
+  /** 被动 MP 减免后的实际消耗（整数安全运算，避免浮点进位） */
+  private getEffectiveCost(baseCost: number, casterId: string): number {
+    const reduction = Math.min(100, this.getMods(casterId)?.mpCostReduction ?? 0);
+    return Math.ceil((baseCost * (100 - reduction)) / 100);
   }
 
   public setOnLogUpdate(callback: (entries: CombatLogEntry[]) => void): void {
@@ -74,7 +109,9 @@ export class CombatSystem {
       skill ?? null,
       skill?.damage.base ?? 10,
       skill?.damage.type ?? 'physical',
-      skill?.damage.element ?? 'none'
+      skill?.damage.element ?? 'none',
+      true,
+      this.buildContext(attackerId, targetId)
     );
 
     if (calc.isDodged) {
@@ -129,8 +166,9 @@ export class CombatSystem {
     const caster = this.combatants.get(casterId);
     if (!caster || !caster.isAlive) return null;
 
-    // 检查 MP
-    if (caster.stats.mp < skill.cost) {
+    // 检查 MP（被动 MP 减免后）
+    const cost = this.getEffectiveCost(skill.cost, casterId);
+    if (caster.stats.mp < cost) {
       this.addLog('skill', `${caster.name} MP 不足，无法释放 ${skill.name}`, casterId);
       return null;
     }
@@ -139,7 +177,7 @@ export class CombatSystem {
     // （简化：实际项目中需要在 SkillManager 中管理）
 
     // 扣除 MP
-    caster.stats.mp -= skill.cost;
+    caster.stats.mp -= cost;
     this.notifyCombatantUpdate(casterId);
 
     const results: DamageEvent[] = [];
@@ -200,7 +238,9 @@ export class CombatSystem {
             (targetEntity.position.z - casterPos.z) ** 2
           );
           if (dist <= skill.areaOfEffect) {
-            const healValue = DamageCalculator.calculateHeal(caster.stats, skill.heal.base, skill.heal.scaling);
+            const healValue = DamageCalculator.calculateHeal(
+              caster.stats, skill.heal.base, skill.heal.scaling, this.buildContext(casterId)
+            );
             targetEntity.stats.hp = Math.min(targetEntity.stats.maxHp, targetEntity.stats.hp + healValue);
             this.addLog('heal', `${caster.name} 使用 ${skill.name} 治疗 ${targetEntity.name} +${healValue}`, casterId, targetEntity.id, healValue);
             this.notifyCombatantUpdate(targetEntity.id);
@@ -227,7 +267,9 @@ export class CombatSystem {
         // 单体治疗
         const targetEntity = this.combatants.get(targetId);
         if (targetEntity) {
-          const healValue = DamageCalculator.calculateHeal(caster.stats, skill.heal.base, skill.heal.scaling);
+          const healValue = DamageCalculator.calculateHeal(
+            caster.stats, skill.heal.base, skill.heal.scaling, this.buildContext(casterId)
+          );
           targetEntity.stats.hp = Math.min(targetEntity.stats.maxHp, targetEntity.stats.hp + healValue);
           this.addLog('heal', `${caster.name} 使用 ${skill.name} 治疗 ${targetEntity.name} +${healValue}`, casterId, targetId, healValue);
           this.notifyCombatantUpdate(targetEntity.id);
@@ -266,7 +308,7 @@ export class CombatSystem {
       }
     }
 
-    this.addLog('skill', `${caster.name} 释放 ${skill.name}`, casterId, targetId ?? undefined, skill.cost);
+    this.addLog('skill', `${caster.name} 释放 ${skill.name}`, casterId, targetId ?? undefined, cost);
     return results;
   }
 
@@ -278,7 +320,9 @@ export class CombatSystem {
     const healer = this.combatants.get(healerId);
     if (!target || !healer || !target.isAlive) return false;
 
-    const healValue = DamageCalculator.calculateHeal(healer.stats, healAmount, scaling);
+    const healValue = DamageCalculator.calculateHeal(
+      healer.stats, healAmount, scaling, this.buildContext(healerId)
+    );
     target.stats.hp = Math.min(target.stats.maxHp, target.stats.hp + healValue);
 
     this.addLog('heal', `${healer.name} 治疗 ${target.name} +${healValue}`, healerId, targetId, healValue);
@@ -349,6 +393,30 @@ export class CombatSystem {
         }
       }
       entity.effects = entity.effects.filter((e) => !expired.includes(e));
+    });
+  }
+
+  /**
+   * 被动回复结算（v0.2：生命链接 / 魔力流动）
+   * 每个已注册被动的存活实体按最大值百分比回复 HP / MP
+   */
+  public tickPassives(dt: number): void {
+    if (!this.passiveResolver || dt <= 0) return;
+    this.combatants.forEach((entity) => {
+      const mods = this.getMods(entity.id);
+      if (!entity.isAlive || !mods) return;
+      if (mods.hpRegenPercent <= 0 && mods.mpRegenPercent <= 0) return;
+      const before = { hp: entity.stats.hp, mp: entity.stats.mp };
+      const regen = applyPassiveRegen(
+        { hp: entity.stats.hp, mp: entity.stats.mp, maxHp: entity.stats.maxHp, maxMp: entity.stats.maxMp },
+        mods,
+        dt,
+      );
+      entity.stats.hp = regen.hp;
+      entity.stats.mp = regen.mp;
+      if (regen.hp !== before.hp || regen.mp !== before.mp) {
+        this.notifyCombatantUpdate(entity.id);
+      }
     });
   }
 

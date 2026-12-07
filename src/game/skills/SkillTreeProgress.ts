@@ -96,6 +96,25 @@ export class SkillTreeProgress {
     return 0;
   }
 
+  /** 某被动技能的等级（0 = 未解锁，效果不生效） */
+  public getPassiveLevel(passiveId: string): number {
+    for (const node of this.nodes.values()) {
+      if (node.unlocksPassiveId === passiveId) return this.getNodeLevel(node.id);
+    }
+    return 0;
+  }
+
+  /** 全部已解锁被动等级表（被动 id → 等级），供战斗结算汇总使用 */
+  public getUnlockedPassiveLevels(): Record<string, number> {
+    const levels: Record<string, number> = {};
+    for (const node of this.nodes.values()) {
+      if (!node.unlocksPassiveId) continue;
+      const level = this.getNodeLevel(node.id);
+      if (level > 0) levels[node.unlocksPassiveId] = level;
+    }
+    return levels;
+  }
+
   /** 已解锁的主动技能 id 列表 */
   public getLearnedSkillIds(): string[] {
     const ids: string[] = [];

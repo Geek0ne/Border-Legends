@@ -195,6 +195,58 @@ export const DRAGON_SCALE_ARMOR: ItemDef = {
 
 // ==================== 消耗品 ====================
 
+// ==================== 饰品 ====================
+
+export const COPPER_RING: ItemDef = {
+  id: 'copper_ring',
+  name: '铜戒指',
+  type: 'armor',
+  rarity: 'common',
+  description: '朴素的铜制戒指，据说能带来好运。',
+  icon: '/assets/icons/copper_ring.png',
+  isStackable: false,
+  isEquipment: true,
+  isConsumable: false,
+  equipSlot: 'ring',
+  attack: 2,
+  defense: 1,
+  magic: 0,
+  magicDefense: 1,
+  speed: 0,
+  dodgeRate: 0,
+  critRate: 2,
+  critDamage: 0,
+  maxDurability: 60,
+  requiredLevel: 1,
+  baseValue: 40,
+};
+
+export const LUCKY_AMULET: ItemDef = {
+  id: 'lucky_amulet',
+  name: '幸运护符',
+  type: 'armor',
+  rarity: 'uncommon',
+  description: '刻有古老符文的护符，提升闪避与暴击。',
+  icon: '/assets/icons/lucky_amulet.png',
+  isStackable: false,
+  isEquipment: true,
+  isConsumable: false,
+  equipSlot: 'amulet',
+  attack: 0,
+  defense: 2,
+  magic: 3,
+  magicDefense: 3,
+  speed: 1,
+  dodgeRate: 3,
+  critRate: 3,
+  critDamage: 20,
+  maxDurability: 80,
+  requiredLevel: 5,
+  baseValue: 120,
+};
+
+// ==================== 消耗品 ====================
+
 export const SMALL_HEALTH_POTION: ItemDef = {
   id: 'small_health_potion',
   name: '初级生命药水',
@@ -409,7 +461,7 @@ export const SHADOW_CRYSTAL: ItemDef = {
 
 export const ALL_ITEMS: ItemDef[] = [
   IRON_SWORD, HUNTER_BOW, WARRIOR_SWORD, KNIGHT_SWORD, DRAGON_SLAYER_BLADE, LICH_STAFF,
-  IRON_HELM, DRAGON_SCALE_ARMOR,
+  IRON_HELM, DRAGON_SCALE_ARMOR, COPPER_RING, LUCKY_AMULET,
   SMALL_HEALTH_POTION, LARGE_HEALTH_POTION, SMALL_MANA_POTION,
   BONE_SHARD, IRON_ORE, RARE_GEM,
   MOONFLOWER, VENOM_GLAND, TREANT_CORE,

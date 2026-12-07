@@ -8,7 +8,8 @@ export interface SaveData {
   timestamp: number;
   player: PlayerSaveData;
   inventory: InventorySaveData[];
-  equipment: Record<string, number>;
+  /** 装备栏（槽位 → 物品 id，null 表示空槽） */
+  equipment: Record<string, string | null>;
   gold: number;
   worldState: WorldSaveData;
   settings: GameSettingsSaveData;
@@ -89,7 +90,7 @@ export class SaveSystem {
   static createSaveData(
     playerData: PlayerSaveData,
     inventory: InventorySaveData[],
-    equipment: Record<string, number>,
+    equipment: Record<string, string | null>,
     gold: number,
     worldState: WorldSaveData,
     settings: GameSettingsSaveData

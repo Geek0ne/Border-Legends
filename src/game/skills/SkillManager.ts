@@ -6,6 +6,30 @@ export class SkillManager {
   private skillLevels: Map<string, number> = new Map();
   private onSkillLearned?: (skillId: string) => void;
   private onCooldownUpdate?: (skillId: string, remaining: number) => void;
+  /** 被动提供的冷却缩减 / MP 减免（单位 %，v0.2 接入） */
+  private combatModifiers = { cooldownReduction: 0, mpCostReduction: 0 };
+
+  /** 设置被动战斗修正（冷却掌控 / 奥术掌控） */
+  public setCombatModifiers(mods: { cooldownReduction?: number; mpCostReduction?: number }): void {
+    this.combatModifiers = {
+      cooldownReduction: Math.min(90, Math.max(0, mods.cooldownReduction ?? 0)),
+      mpCostReduction: Math.min(90, Math.max(0, mods.mpCostReduction ?? 0)),
+    };
+  }
+
+  /** 被动减免后的实际 MP 消耗（整数安全运算，避免浮点进位） */
+  public getEffectiveCost(skillId: string): number {
+    const skill = this.skills.get(skillId);
+    if (!skill) return 0;
+    return Math.ceil((skill.cost * (100 - this.combatModifiers.mpCostReduction)) / 100);
+  }
+
+  /** 被动缩减后的实际冷却时间 */
+  public getEffectiveCooldown(skillId: string): number {
+    const skill = this.skills.get(skillId);
+    if (!skill) return 0;
+    return (skill.cooldown ?? 1) * (1 - this.combatModifiers.cooldownReduction / 100);
+  }
 
   registerSkill(skill: SkillDef): void {
     this.skills.set(skill.id, skill);
@@ -41,15 +65,16 @@ export class SkillManager {
     const skill = this.skills.get(skillId);
     if (!skill) return false;
     if (this.isOnCooldown(skillId)) return false;
-    return resourceValue >= skill.cost;
+    return resourceValue >= this.getEffectiveCost(skillId);
   }
 
   useSkill(skillId: string, resourceValue: number, resourceMax: number): number | null {
     const skill = this.skills.get(skillId);
     if (!skill) return null;
     if (!this.canUseSkill(skillId, resourceValue, resourceMax)) return null;
-    this.startCooldown(skillId, skill.cooldown ?? 1);
-    return skill.cost;
+    const cost = this.getEffectiveCost(skillId);
+    this.startCooldown(skillId, this.getEffectiveCooldown(skillId));
+    return cost;
   }
 
   startCooldown(skillId: string, cooldownSeconds: number): void {

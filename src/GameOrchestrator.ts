@@ -13,6 +13,11 @@ import { BOSS_DEFS } from './data/enemies/EnemyDefs';
 import { SkillManager } from './game/skills/SkillManager';
 import { SKILL_DATABASE } from './game/skills/SkillDatabase';
 import { SkillTreeProgress } from './game/skills/SkillTreeProgress';
+import {
+  PassiveModifiers, computePassiveModifiers, applyPassiveRegen, furyGenesisProcChance,
+} from './game/skills/PassiveEffects';
+import { DamageCalculator } from './game/combat/DamageCalculator';
+import { aggregateCombatStats, buildEnemyCombatStats } from './game/combat/StatPipeline';
 import { SkillTreeUI } from './ui/SkillTreeUI';
 import { SkillBarRenderer, SkillBarSlot } from './game/hud/SkillBarRenderer';
 import {
@@ -36,8 +41,8 @@ import { AudioSystem } from './systems/AudioSystem';
 import { AmbientAudio } from './game/audio/AmbientAudio';
 import { CombatFeedback } from './game/effects/CombatFeedback';
 import { MinimapRenderer, MinimapEntity } from './game/hud/MinimapRenderer';
-import { QuestUpdateEvent, HUDState, FloatingText } from './types';
-import { LootDrop } from './types/combat';
+import { QuestUpdateEvent, HUDState, FloatingText, CharacterStats } from './types';
+import { LootDrop, CombatStats } from './types/combat';
 import { isTouchDevice } from './utils';
 
 /** 技能图标映射（与 SkillIcons.ts 保持一致） */
@@ -128,6 +133,12 @@ export class GameOrchestrator {
   private poisonRemaining: number = 0;
   private poisonDps: number = 0;
   private poisonAccum: number = 0;
+  /** 玩家基础属性（角色选择时注入，战斗属性 = 基础 + 装备 + 被动） */
+  private playerBaseStats: CharacterStats = {
+    maxHp: 150, maxMp: 60, attack: 10, defense: 6, speed: 5, magic: 8,
+  };
+  /** 狂怒层数（狂怒起源被动，命中叠加，死亡清空） */
+  private furyStacks: number = 0;
 
   constructor(
     renderer: THREE.WebGLRenderer,
@@ -185,6 +196,8 @@ export class GameOrchestrator {
     for (const id of this.skillTreeProgress.getLearnedSkillIds()) {
       this.skillManager.learnSkill(id, Math.max(1, this.skillTreeProgress.getSkillLevel(id)));
     }
+    // 被动技能的冷却 / 消耗修正接入技能管理器
+    this.refreshPassiveBindings();
     const skillCanvas = document.createElement('canvas');
     this.skillBar = new SkillBarRenderer(skillCanvas, 384, 72);
     window.addEventListener('keydown', (e: KeyboardEvent) => {
@@ -215,9 +228,13 @@ export class GameOrchestrator {
       }
     });
 
-    // 背包界面（I 键 / 菜单入口，消耗品可直接使用）
+    // 背包界面（I 键 / 菜单入口，消耗品可直接使用，装备可穿戴）
     this.backpackUI = new BackpackUI(this.inventorySystem, {
       notify: (msg: string) => this.hud.showNotification(msg),
+      getPlayerLevel: () => this.hud.getState().level,
+      onEquipChange: (itemId, equipped) => {
+        console.log('[Equipment]', equipped ? '装备' : '卸下', itemId);
+      },
       onConsume: (item, healAmount, manaAmount) => {
         const st = this.hud.getState();
         this.hud.updateState({
@@ -242,6 +259,8 @@ export class GameOrchestrator {
       getBarSkills: () => [...this.skillBarKeys],
       notify: (msg: string) => this.hud.showNotification(msg),
       onUpgrade: (node, newLevel) => {
+        // 被动 / 技能节点变化都会影响战斗修正，先刷新被动绑定
+        this.refreshPassiveBindings();
         if (!node.unlocksSkillId) return;
         const def = SKILL_DATABASE[node.unlocksSkillId];
         if (!def) return;
@@ -367,6 +386,43 @@ export class GameOrchestrator {
     this.playerPositionProvider = provider;
   }
 
+  /** 注入角色基础属性（角色选择后由入口调用） */
+  public setPlayerBaseStats(stats: CharacterStats): void {
+    this.playerBaseStats = { ...stats };
+  }
+
+  /** 当前被动修正（由技能树已解锁被动汇总，随升级实时生效） */
+  private getPassiveModifiers(): PassiveModifiers {
+    return computePassiveModifiers(this.skillTreeProgress.getUnlockedPassiveLevels());
+  }
+
+  /** 被动变化后刷新技能冷却 / MP 消耗修正 */
+  private refreshPassiveBindings(): void {
+    const mods = this.getPassiveModifiers();
+    this.skillManager.setCombatModifiers({
+      cooldownReduction: mods.cooldownReduction,
+      mpCostReduction: mods.mpCostReduction,
+    });
+  }
+
+  /**
+   * 玩家战斗属性汇总（v0.2 统一管线）：
+   * 角色基础属性 → 装备加成 → 被动百分比（含战士之力 / 狂怒动态触发）
+   */
+  public getPlayerCombatStats(): CombatStats {
+    const st = this.hud.getState();
+    return aggregateCombatStats({
+      base: this.playerBaseStats,
+      equipment: this.inventorySystem.getEquipmentBonuses(),
+      passives: this.getPassiveModifiers(),
+      hpRatio: st.maxHp > 0 ? st.hp / st.maxHp : 1,
+      furyStacks: this.furyStacks,
+      hp: st.hp,
+      mp: st.mp,
+      id: 'player',
+    });
+  }
+
   /** 同步潜行状态（降低敌人察觉范围） */
   public setPlayerStealth(stealth: boolean): void {
     this.enemyManager.setPlayerStealth(stealth);
@@ -384,6 +440,7 @@ export class GameOrchestrator {
     this.poisonRemaining = 0;
     this.poisonDps = 0;
     this.poisonAccum = 0;
+    this.furyStacks = 0;
     this.respawnPlayerHandler?.();
     this.hud.showNotification('你被击倒了……已在营地复活');
   }
@@ -452,12 +509,23 @@ export class GameOrchestrator {
     this.enemyManager.tick(delta);
     this.enemySpawner.tick(delta, playerPos ?? null);
 
-    // 敌人攻击 → 玩家受伤结算
+    // 敌人攻击 → 玩家受伤结算（玩家防御减免 + 被动闪避）
     for (const mark of this.enemyManager.consumeAttackMarks()) {
       const st = this.hud.getState();
-      const newHp = Math.max(0, st.hp - mark.amount);
+      const playerStats = this.getPlayerCombatStats();
+      const incoming = DamageCalculator.calculateDamage(
+        buildEnemyCombatStats({ id: 'enemy_attack', hp: 1, attack: 0, defense: 0 }),
+        playerStats, null, mark.amount, 'physical', 'none', true,
+        { defender: this.getPassiveModifiers() },
+      );
+      if (incoming.isDodged) {
+        this.hud.addFloatingText('闪避', playerPos?.x ?? 0, playerPos?.z ?? 0, 0xcccccc);
+        continue;
+      }
+      const amount = Math.max(1, Math.round(incoming.damage));
+      const newHp = Math.max(0, st.hp - amount);
       this.hud.updateState({ hp: newHp });
-      this.hud.addFloatingText(`-${mark.amount}`, playerPos?.x ?? 0, playerPos?.z ?? 0, 0xff4444);
+      this.hud.addFloatingText(`-${amount}`, playerPos?.x ?? 0, playerPos?.z ?? 0, 0xff4444);
       this.combatFeedback.addShake(0.18, 0.2);
       this.audioSystem.playSfx('hit');
 
@@ -509,11 +577,17 @@ export class GameOrchestrator {
     // 检查任务目标
     this.questManager.checkObjectives();
 
-    // 技能冷却 + MP 回复 + 技能栏状态
+    // 技能冷却 + MP/HP 回复（基础回魔 + 被动生命链接 / 魔力流动）+ 技能栏状态
     this.skillManager.tickCooldowns(delta);
     const hudState = this.hud.getState();
-    if (hudState.mp < hudState.maxMp) {
-      this.hud.updateState({ mp: Math.min(hudState.maxMp, hudState.mp + delta * 2) });
+    const regen = applyPassiveRegen(
+      { hp: hudState.hp, mp: hudState.mp, maxHp: hudState.maxHp, maxMp: hudState.maxMp },
+      this.getPassiveModifiers(), delta,
+    );
+    const nextMp = Math.min(hudState.maxMp, Math.max(regen.mp, hudState.mp) + delta * 2);
+    const nextHp = Math.max(regen.hp, hudState.hp);
+    if (nextHp !== hudState.hp || nextMp !== hudState.mp) {
+      this.hud.updateState({ hp: nextHp, mp: nextMp });
     }
     if (this.skillBar) {
       const slots: SkillBarSlot[] = this.skillBarKeys.map((id, i) => {
@@ -809,6 +883,7 @@ export class GameOrchestrator {
   /** 存档：打包玩家/背包/世界状态写入 localStorage */
   private persistGame(): void {
     const st = this.hud.getState();
+    const combatStats = this.getPlayerCombatStats();
     const playerPos = this.getApproximatePlayerPosition() ?? { x: 0, z: 0 };
     const pos = { x: playerPos.x, y: this.camera.position.y, z: playerPos.z };
     const player: PlayerSaveData = {
@@ -820,9 +895,12 @@ export class GameOrchestrator {
       hp: st.hp, maxHp: st.maxHp,
       mp: st.mp, maxMp: st.maxMp,
       xp: st.xp, xpToNextLevel: st.xpToNext,
+      // 战斗属性走统一汇总管线（基础 + 装备 + 被动）
       stats: {
-        attack: 10, magic: 8, defense: 6, magicDefense: 5,
-        speed: 5, dodgeRate: 0.05, critRate: 0.1, critDamage: 1.5,
+        attack: combatStats.attack, magic: combatStats.magic,
+        defense: combatStats.defense, magicDefense: combatStats.magicDefense,
+        speed: combatStats.speed, dodgeRate: combatStats.dodgeRate,
+        critRate: combatStats.critRate, critDamage: combatStats.critDamage,
       },
       skills: [...this.skillBarKeys],
       currentScene: 'mountain_pass',
@@ -851,7 +929,9 @@ export class GameOrchestrator {
       volume: 0.8, mouseSensitivity: 1, showHealthBar: true, showManaBar: true,
       showMiniMap: true, showQuestLog: true, cameraDistance: 8, cameraPitch: 0.35,
     };
-    const data = SaveSystem.createSaveData(player, inventory, {}, st.gold, world, settings);
+    const data = SaveSystem.createSaveData(
+      player, inventory, this.inventorySystem.saveEquipmentState(), st.gold, world, settings,
+    );
     SaveSystem.saveGame(data);
   }
 
@@ -866,10 +946,11 @@ export class GameOrchestrator {
       xp: p.xp, xpToNext: p.xpToNextLevel, level: p.level, gold: data.gold,
     });
 
-    // 背包
+    // 背包 + 装备栏（装备中的物品不占背包格子，需分别恢复）
     for (const item of data.inventory ?? []) {
       this.inventorySystem.addItem(item.itemId, item.quantity ?? 1);
     }
+    this.inventorySystem.loadEquipmentState(data.equipment);
 
     // 任务链进度（按关卡隔离；旧存档仅在关卡匹配时复用）
     this.savedQuestsByLevel = { ...(data.worldState?.questsByLevel ?? {}) };
@@ -900,13 +981,22 @@ export class GameOrchestrator {
     this.hud.addFloatingText(skill.name, playerPos.x, playerPos.z, 0x66ccff);
 
     const radius = skill.areaOfEffect > 0 ? skill.areaOfEffect : 6;
+    const playerStats = this.getPlayerCombatStats();
+    const passiveMods = this.getPassiveModifiers();
     for (const enemy of this.enemyManager.getEnemiesInRange(playerPos)) {
       const d = Math.hypot(enemy.position.x - playerPos.x, enemy.position.z - playerPos.z);
       if (d > radius) continue;
-      const damage = Math.max(
-        1,
-        Math.round(skill.damage.base + skill.damage.scaling * st.level - enemy.def.defense)
+      // 技能伤害走统一结算：技能基础 + 属性缩放 → 元素/被动加成 → 防御减免
+      const enemyStats = buildEnemyCombatStats({
+        id: enemy.def.id, hp: enemy.currentHp, maxHp: enemy.maxHp,
+        attack: enemy.def.attack, defense: enemy.def.defense, speed: enemy.def.speed,
+      });
+      const calc = DamageCalculator.calculateDamage(
+        playerStats, enemyStats, skill, 0,
+        skill.damage.type, skill.damage.element, false,
+        { attacker: passiveMods },
       );
+      const damage = Math.max(1, Math.round(calc.damage));
       const killed = this.enemyManager.applyDamage(enemy, damage, this.hud);
       this.hud.addFloatingText(String(damage), enemy.position.x, enemy.position.z, 0x66ccff);
       this.combatFeedback.hit(
@@ -984,6 +1074,9 @@ export class GameOrchestrator {
     if (!playerPos) return;
 
     this.audioSystem.playSfx('attack');
+    // 战斗属性 = 基础 + 装备 + 被动（v0.2 统一管线），伤害走 DamageCalculator 结算
+    const playerStats = this.getPlayerCombatStats();
+    const passiveMods = this.getPassiveModifiers();
     const enemiesInRange = this.enemyManager.getEnemiesInRange(playerPos);
     let hitAny = false;
     for (const enemy of enemiesInRange) {
@@ -993,10 +1086,27 @@ export class GameOrchestrator {
       if (dist <= 5) {
         // 连击伤害倍率（每次命中 +4%，上限 +100%）
         const multiplier = this.hud.registerHit();
-        const damage = Math.max(1, Math.round((10 - enemy.def.defense) * multiplier));
+        const enemyStats = buildEnemyCombatStats({
+          id: enemy.def.id, hp: enemy.currentHp, maxHp: enemy.maxHp,
+          attack: enemy.def.attack, defense: enemy.def.defense, speed: enemy.def.speed,
+        });
+        const calc = DamageCalculator.calculateDamage(
+          playerStats, enemyStats, null, 0, 'physical', 'none', true,
+          { attacker: passiveMods },
+        );
+        if (calc.isDodged) {
+          this.hud.addFloatingText('闪避', playerPos.x + dx, playerPos.z + dz, 0xcccccc);
+          continue;
+        }
+        const damage = Math.max(1, Math.round(calc.damage * multiplier));
         const killed = this.enemyManager.applyDamage(enemy, damage, this.hud);
-        this.hud.addFloatingText(damage.toString(), playerPos.x + dx, playerPos.z + dz, 0xffdd44);
+        this.hud.addFloatingText(
+          (calc.isCrit ? '💥' : '') + damage, playerPos.x + dx, playerPos.z + dz, 0xffdd44,
+        );
         hitAny = true;
+
+        // 狂怒起源：命中后按概率叠加狂怒层数，攻击力加成进入属性汇总
+        this.rollFuryStack(passiveMods);
 
         // 里程碑连击提示
         const combo = this.hud.getCombo();
@@ -1012,9 +1122,10 @@ export class GameOrchestrator {
         this.audioSystem.playSfx(killed ? 'death' : 'hit');
 
         if (killed) {
-          // 获得经验
-          this.hud.addXP(enemy.def.hp / 10);
-          this.hud.addGold(Math.floor(enemy.def.hp / 20));
+          // 获得经验（快速学习 / 幸运发现加成生效）
+          const mods = this.getPassiveModifiers();
+          this.hud.addXP((enemy.def.hp / 10) * (1 + mods.xpBonus / 100));
+          this.hud.addGold(Math.floor((enemy.def.hp / 20) * (1 + mods.goldBonus / 100)));
           this.hud.showNotification('消灭 ' + enemy.def.name);
 
           // 生成掉落物
@@ -1024,6 +1135,16 @@ export class GameOrchestrator {
     }
     if (hitAny) {
       this.hud.setCombatState(true);
+    }
+  }
+
+  /** 狂怒起源：命中后按概率叠加狂怒层数（每层提供攻击加成，进入属性汇总） */
+  private rollFuryStack(mods: PassiveModifiers): void {
+    if (mods.furyGenesisLevel < 1 || this.furyStacks >= 5) return;
+    if (Math.random() * 100 < furyGenesisProcChance(mods.furyGenesisLevel)) {
+      this.furyStacks++;
+      const pos = this.getApproximatePlayerPosition();
+      if (pos) this.hud.addFloatingText(`狂怒 +1`, pos.x, pos.z, 0xff8833);
     }
   }
 

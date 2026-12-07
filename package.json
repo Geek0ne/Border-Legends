@@ -1,8 +1,9 @@
 {
   "name": "border-legends",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "边境传说 - 3D 冒险动作游戏 (Border Legends)",
   "main": "dist-electron/main.js",
+  "desktopName": "border-legends",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
@@ -44,9 +45,42 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "shortcutName": "边境传说"
+    },
+    "mac": {
+      "category": "public.app-category.games",
+      "icon": "build/icon.icns",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": ["arm64", "x64"]
+        },
+        {
+          "target": "zip",
+          "arch": ["arm64", "x64"]
+        }
+      ]
+    },
+    "linux": {
+      "category": "Game",
+      "icon": "build/icon.png",
+      "executableName": "border-legends",
+      "syncDesktopName": true,
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": ["x64"]
+        },
+        {
+          "target": "deb",
+          "arch": ["x64"]
+        }
+      ]
     }
   },
-  "author": "Geek0ne",
+  "author": {
+    "name": "Geek0ne",
+    "email": "geek0ne@users.noreply.github.com"
+  },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.14.0",
     "three": "^0.170.0"
